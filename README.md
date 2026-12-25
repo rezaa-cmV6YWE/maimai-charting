@@ -12,18 +12,14 @@ The rules and numbers are measured on official charts. By default they describe 
 
 ## Install
 
-You need Python 3. The analyzer also needs two packages:
-
-```
-python -m pip install numpy soundfile
-```
-
-Clone this repository into your agent's skills folder, under the name `maimai-charting`:
+You need Python 3.10 or newer, or [uv](https://docs.astral.sh/uv/). Clone this repository into your agent's skills folder, under the name `maimai-charting`:
 
 | Agent | Folder |
 |---|---|
 | omp | `~/.omp/agent/skills/maimai-charting` |
 | Claude Code | `~/.claude/skills/maimai-charting` |
+
+That's all. On first use the agent installs the packages the analyzer needs (`numpy` and `soundfile`) into a `.venv` folder inside the skill, so your own Python stays untouched. This needs an internet connection once.
 
 ## Use
 
@@ -36,6 +32,15 @@ Give the BPM if you know it. Without a difficulty and level, the agent writes Ma
 You can also ask it to extend a chart, fix one, or check whether it is playable.
 
 ## Use the scripts yourself
+
+If the agent hasn't created `.venv` yet, do it from the skill folder:
+
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy soundfile
+```
+
+In the commands below, `python` means `.venv/bin/python`, or `.venv\Scripts\python.exe` on Windows.
 
 ```
 python scripts/analyze_audio.py track.mp3

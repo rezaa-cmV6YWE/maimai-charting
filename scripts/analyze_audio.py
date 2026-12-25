@@ -32,7 +32,13 @@ from pathlib import Path
 import sys
 from typing import TYPE_CHECKING
 
-import numpy as np
+try:
+    import numpy as np
+except ModuleNotFoundError as exc:
+    if exc.name != "numpy":
+        raise
+    print("numpy is required: follow Setup in SKILL.md", file=sys.stderr)
+    raise SystemExit(2) from None
 
 if TYPE_CHECKING:
     from simai import Chart, Note
@@ -815,7 +821,7 @@ def main() -> int:
             args.json.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except ImportError as exc:
         if exc.name == "soundfile":
-            parser.exit(2, "soundfile is required: python -m pip install soundfile\n")
+            parser.exit(2, "soundfile is required: follow Setup in SKILL.md\n")
         raise
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")

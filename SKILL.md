@@ -24,7 +24,33 @@ Paths below are relative to this skill's folder. Run the scripts with their full
 
 ## Setup
 
-Python 3 with `numpy` and `soundfile` (`python -m pip install numpy soundfile`). `simai.py` needs neither.
+Do this yourself before the first script call. Do not ask the user to install anything that these steps cover.
+
+The scripts run in a virtual environment, `.venv` in this skill's folder, so the user's own Python stays untouched. In every command on these pages, `python` means that environment's interpreter: `.venv/bin/python`, or `.venv\Scripts\python.exe` on Windows. Outside this skill's folder, write its full path, just like the script's.
+
+1. From this skill's folder, test it. If this prints `ready`, skip the rest:
+
+   ```
+   .venv/bin/python -c "import sys, numpy, soundfile; assert sys.version_info >= (3, 10), 'Python is too old'; print('ready')"
+   ```
+
+2. Otherwise create it with Python 3.10 or newer. Check `python3 --version` first (`python` or `py -3` on Windows), and look for a newer one such as `python3.12` if it is too old:
+
+   ```
+   python3 -m venv --clear .venv
+   .venv/bin/python -m pip install numpy soundfile
+   ```
+
+   If there is no such Python, or `venv` fails, but `uv` is installed:
+
+   ```
+   uv venv --clear --python 3.12 .venv
+   uv pip install --python .venv numpy soundfile
+   ```
+
+3. Run the test from step 1 again.
+
+If neither way works, show the user the error and ask before you install Python or any system package. `simai.py` needs no packages, so any Python 3.10 or newer can run it when only the package install fails.
 
 ## References
 

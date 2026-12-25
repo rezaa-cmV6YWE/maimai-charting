@@ -1,4 +1,5 @@
 __pycache__/
+/.venv/
 
 # Snippets copied from official charts. Build with scripts/mine_corpus.py.
 /data/patterns.jsonl

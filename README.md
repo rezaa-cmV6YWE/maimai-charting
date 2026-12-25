@@ -12,12 +12,13 @@ The rules and numbers are measured on official charts. By default they describe 
 
 ## Install
 
-You need Python 3.10 or newer, or [uv](https://docs.astral.sh/uv/). Clone this repository into your agent's skills folder, under the name `maimai-charting`:
+You need Python 3.10 or newer, or [uv](https://docs.astral.sh/uv/), and Node.js 22.20 or newer for the installer. Then run:
 
-| Agent | Folder |
-|---|---|
-| omp | `~/.omp/agent/skills/maimai-charting` |
-| Claude Code | `~/.claude/skills/maimai-charting` |
+```
+npx skills add rezaa-cmV6YWE/maimai-charting -g
+```
+
+It asks which agents to install to. To update the skill later, run `npx skills update maimai-charting -g`.
 
 That's all. On first use the agent installs the packages the analyzer needs (`numpy` and `soundfile`) into a `.venv` folder inside the skill, so your own Python stays untouched. This needs an internet connection once.
 
@@ -33,7 +34,7 @@ You can also ask it to extend a chart, fix one, or check whether it is playable.
 
 ## Use the scripts yourself
 
-If the agent hasn't created `.venv` yet, do it from the skill folder:
+Run these from the skill folder: `~/.agents/skills/maimai-charting`, or `~/.claude/skills/maimai-charting` if you installed only for Claude Code. If the agent hasn't created `.venv` yet, do it first:
 
 ```
 python3 -m venv .venv

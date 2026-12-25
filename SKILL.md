@@ -1,0 +1,143 @@
+---
+name: maimai-charting
+description: Write, extend or fix maimai DX charts in simai notation (maidata.txt) for Expert, Master and Re:Master. Use for charting a song from audio, designing slide, tap, hold or touch patterns, choosing note density for a level, or checking whether a chart is playable.
+---
+
+# maimai charting
+
+You write a maimai chart as text in `maidata.txt`. You cannot hear the song or play the chart, so two scripts do that for you: `analyze_audio.py` turns the song into a map of beats and onsets, and `simai.py` checks the chart against rules measured on official charts.
+
+## Modern style is the default
+
+Write like charts from FESTiVAL and later. All profiles, habits, snippets and reference numbers describe those 359 charts, unless a page says "all versions". What that means in practice:
+
+- **Connected slides are standard.** Nearly every modern Master chart has some, and most Expert charts from level 11 up. See [`chain`](references/patterns.md#chain-連結スライド).
+- **BREAKs go on slide paths and holds too**, not only on taps and stars.
+- **Touch notes use the whole screen**, including the outer `A` and `D` sensors.
+- **Touch holds sit anywhere on the screen.** Since CiRCLE PLUS about 7 of 10 charts have some away from the center, usually one or two moments: a breath, a long note or tension before a drop. See [`touch-hold`](references/patterns.md#touch-hold).
+
+Use these where the music asks for them. A technique that appears only to be present is as wrong as one that is missing.
+
+If the user asks for an older style or for all versions, add `--era all` to `check`, `stats` and `patterns`. For charts in the style of DX to UNiVERSE PLUS, also leave out off-center touch holds, and use connected slides and BREAK slides rarely.
+
+Paths below are relative to this skill's folder. Run the scripts with their full path and keep the chart in the user's folder.
+
+## Setup
+
+Python 3 with `numpy` and `soundfile` (`python -m pip install numpy soundfile`). `simai.py` needs neither.
+
+## References
+
+| File | Read it |
+|---|---|
+| [references/simai-syntax.md](references/simai-syntax.md) | Always, before writing any note |
+| [references/playability.md](references/playability.md) | Always, before writing any note |
+| [references/difficulty.md](references/difficulty.md) | Always, the column for your level |
+| [references/music-mapping.md](references/music-mapping.md) | When charting from audio |
+| [references/patterns.md](references/patterns.md) | When planning sections and joining patterns |
+| [references/styles.md](references/styles.md) | When the user names a designer or wants a certain character |
+
+## Commands
+
+```
+python scripts/analyze_audio.py TRACK [--bpm B] [--shift K | --first S] [--json OUT]
+python scripts/analyze_audio.py TRACK --bpm B [--shift K] --onsets 57-60
+python scripts/analyze_audio.py TRACK --bpm B --check maidata.txt --diff N
+python scripts/simai.py check maidata.txt --diff N --strict-lines [--level L] [--measures 9-16] [--era all]
+python scripts/simai.py stats maidata.txt --diff N [--level L] [--measures 9-16] [--era all]
+python scripts/simai.py show maidata.txt --diff N --measures 9-16
+python scripts/simai.py hands maidata.txt --diff N --measures 9-16
+python scripts/simai.py patterns --tag umiyuri --level 13 --bpm 180 --diff 5 --limit 8 --seed 0
+python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
+```
+
+- `--diff`: 4 = Expert, 5 = Master, 6 = Re:Master. `--level`: `13` or `13+`.
+- `--strict-lines` reports every line that does not fill whole measures. Always use it on charts you write. Leave it out for charts with another layout.
+- `check` finds errors, `stats` compares the chart with official ones, `show` lists every instant, `hands` suggests which hand plays what and lists the hardest moves.
+- `patterns` without `--tag` lists the tags. Change `--seed` to see other snippets. It searches modern charts only, unless you add `--era all`.
+- `transform` ops: `mirror-lr`, `mirror-ud`, `rot180`, `rotate:K` (K buttons clockwise).
+- When `&first` is the analyzer's `first`, chart measure N is analyzer measure `mN`.
+
+## Workflow for a new chart
+
+### 1. Settle the inputs
+
+Song file, difficulty, level, and a style if the user wants one. If they are not given, use Master 13 and no style. Take title and artist from the user or the file tags, never invent them. A tag like `music001034` is an internal number, not a title. Use your own name for `&des` unless the user gives one.
+
+### 2. Analyze the song
+
+Run `analyze_audio.py`. Then settle three things before going on:
+
+- **BPM.** If `confidence` is `low` and the user gave no BPM, ask for it. If it is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
+- **Beat grid.** This decides whether the whole chart feels on time, so settle it before writing a note. `first` can be off by whole beats and by **half a beat**. Check that kicks sit on slots 1, 5, 9, 13, and that the first sound, section changes and stops fall on slot 1. Kicks on slots 3, 7, 11, 15 mean the grid is half a beat off: run again with `--shift 0.5` or `--shift -0.5`. With `low` downbeat confidence, print the runner-up grid too and compare both. Write one line in the plan saying why you chose this `first`. If you still cannot tell, ask the user.
+- **Form.** Mark intro, verse, build, chorus, break and ending. Use the `sections` and `repeats` lines and the loudness column. Write down which measures come back later.
+
+### 3. Plan every section before writing notes
+
+Write a table like this and keep to it:
+
+| Measures | Energy | Followed part | Rhythm cell | Pattern tags | Instants per measure | Returns as |
+|---|---|---|---|---|---|---|
+| 1 | none | | | | 0 | |
+| 2-13 | low | melody (mid) | long, long, short-short | slow-slide, bound-hand | 3 | 60-65 |
+| 14-29 | mid | snare and voice | 2 measures, pickup into beat 1 | twin-slide, trill | 5 | |
+| 30-43 | high | lead | 4 measures, stop on the last beat | umiyuri, same-head | 6.5 | 70-83, same rhythm, new paths |
+
+- **Start sections where the music changes**, even if that is measure 14 or 36. A plan with a new section every 8 measures counted from measure 1 means you did not look.
+- **Give each section one rhythm cell** of 2 to 4 measures and build the section from it. This is what makes a chart readable. When the music returns, the rhythm returns.
+- Give each section 2 or 3 pattern tags. Neighboring sections need different main tags unless the music repeats.
+- Over the whole chart, stay between p10 and p90 of `distinct_tags` for the level. More tags is not more variety: it means no idea lasts long enough to be heard.
+- **Set density in hit instants, not in notes.** Take the middle of `instants_per_sec` for the level ([difficulty.md](references/difficulty.md)), convert it to instants per measure with the BPM, and vary it by section: about a third of the average in quiet parts, a little above average in loud ones. Reach the note count with pairs, slides and holds, not with more moments. More instants than the level's middle is the usual cause of an overcharted song.
+- **Plan slides in groups** of two to four that answer each other, inside the rhythm cell. On Master nearly every star has another within a measure, on Expert more than half.
+- **Plan rests too.** Breaks and quiet passages get a long slide or hold and very few hits.
+- Decide where the BREAKs go: in groups at accents and landings, more near the end, and whole phrases without any.
+
+### 4. Write 8 measures at a time
+
+For each block:
+
+1. Look at the slot strings of those measures and choose the onsets to follow. Use one part, not all of them. Settle the rhythm first, positions second.
+2. Fetch a few snippets for the planned tags. Take the idea, then change the start button, direction, shape or rhythm so that it fits this music. Do not copy two official measures in a row.
+3. Write one measure per line, each line starting with its `{div}`, and count the commas.
+4. Decide which hand plays each note. Begin each measure where the hands ended in the last one. Before every pair, ask where both hands are and how many milliseconds they have (`30000 / BPM` for an 8th). After a tap, the other hand should already wait at its half of the pair. From pair to pair, move each hand by one button or not at all unless there is a full beat.
+5. Put touches on the beat, on a sound the player hears as an accent. An offbeat touch needs a clear syncopated melody note, or a run that starts or ends on the beat. Do not hang touches on offbeat hi-hats.
+6. Mix the pairs and the slides. Two habits give away a generated chart: pairs that are nearly all `1/8`, `2/7`, `3/6`, `4/5`, and slides that are nearly all short lines such as `1-3`.
+7. Run `check --strict-lines --level L --measures A-B` on the block. Fix every E code, W11, W12 (a hand moves too far in too little time) and W13 (touch off the beat). Keep a W12 or W13 only for a reason you can name. `hands` shows a possible route.
+8. Every second block, run `stats --level` on the whole file so far and read only the habits. `check` stays silent about a chart full of mirror pairs, and late repairs cost more than early ones.
+
+When a phrase returns, keep its rhythm and its recognizable moment. Then mirror it (`transform`), move it, or change the slide paths or the last measure. A mirrored phrase needs a new join at both ends.
+
+### 5. Revise the whole chart
+
+1. `check --strict-lines --level`: no E codes. Fix each W code, or be able to say why it stays.
+2. `stats --level`, metrics: at least 14 of 20 `ok` (81% of modern official charts manage that). If `notes`, `nps`, `slide_share` or `distinct_tags` is out of range, you need a reason in the music. The "Estimated level" line should say `within 0.5`, but the estimate itself is only that precise, so a miss of a few hundredths is no reason to rewrite. The "Level drivers" line shows what to change.
+3. `stats --level`, habits: at least 9 of 13 `ok` (80% of modern official charts manage that). Three of them come from what players disliked in generated charts: `far_moves` and `instants_per_sec` must not be `high`, `touch_on_beat` must not be `low`. Then look at `rhythm_reuse`, `mirror_pairs` and `short_lines`. A high `rhythm_reuse` is fine if the song itself repeats that closely.
+4. `stats`, modern techniques: compare `chains`, the "Slide shapes" line and the "Touch holds" line with the official numbers. If your chart has none of a technique that most charts of the level use, look for a place where the music suits it.
+5. Change the music plan to fix a number, for example by adding a slide section or repeating a cell. Do not scatter notes just to move it.
+6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them. Quiet sections marked `over` lose notes first.
+7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural.
+8. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
+
+### 6. Report
+
+Tell the user the BPM and `&first`, the level, the results of the three commands, any warnings left in and why, and that nobody has played the chart yet, so it needs a test in a simai player.
+
+## Extending or fixing an existing chart
+
+1. Run `check`, `stats` and `show` on the measures around the change first, so you know the style, density and hand positions you must match.
+2. Change only what was asked. Keep `&first`, the BPM and the measure count.
+3. Check that the measure before and the measure after still join.
+4. Run `check` again and compare: no code may appear that was not there before.
+
+## The ten rules that matter most
+
+1. Two hands: at most two buttons at once, and a hold or a moving slide uses one of them. [Hand load](references/playability.md#2-hand-load)
+2. Settle the beat grid before writing: kicks on slots 1, 5, 9, 13. Half a beat off ruins every note. [Beat grid](references/music-mapping.md#3-check-the-downbeat)
+3. A slide launches one beat after its star. Write the star one beat before the sound the slide moves on. [Slide timeline](references/simai-syntax.md#5-slides-the-timeline)
+4. Each shape reaches only certain end buttons. [Legal ends](references/simai-syntax.md#7-legal-slide-ends)
+5. `<` and `>` turn the other way when the start is 3, 4, 5 or 6. [Shapes](references/simai-syntax.md#6-slide-shapes)
+6. No tap on a slide's end button within 100 ms of its end, and none on a held button until after it is released. [Slides](references/playability.md#4-slides)
+7. The faster the notes, the closer together. This holds for pairs too: from a tap to a pair, or from pair to pair, each hand moves one button at most when there is only an 8th at a fast tempo. [Speed and distance](references/playability.md#7-speed-and-distance)
+8. Expert and Master are written differently, not just at different density. [Difficulty](references/difficulty.md)
+9. Every note answers a sound the player hears as an accent, touches above all on the beat. Loud parts are fuller, quiet parts nearly empty. [Music mapping](references/music-mapping.md)
+10. Keep the rhythm, change the positions. A phrase that returns in the music returns in the chart. [Repeated music](references/music-mapping.md#8-repeated-music)

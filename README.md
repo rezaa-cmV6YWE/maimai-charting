@@ -1,0 +1,74 @@
+# maimai-charting
+
+An agent skill that teaches AI agents to write maimai DX charts in [simai notation](https://w.atwiki.jp/simai/pages/1003.html) (`maidata.txt`). It covers Expert, Master and Re:Master.
+
+The agent can't hear the song or play the chart, so the skill gives it:
+
+- **An audio analyzer** that finds the BPM, the beat grid, the sections and the sounds in each measure.
+- **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, and density that doesn't fit the level.
+- **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, and the styles of official designers.
+
+The rules and numbers are measured on official charts. By default they describe the current style, from FESTiVAL on (359 charts).
+
+## Install
+
+You need Python 3. The analyzer also needs two packages:
+
+```
+python -m pip install numpy soundfile
+```
+
+Clone this repository into your agent's skills folder, under the name `maimai-charting`:
+
+| Agent | Folder |
+|---|---|
+| omp | `~/.omp/agent/skills/maimai-charting` |
+| Claude Code | `~/.claude/skills/maimai-charting` |
+
+## Use
+
+Ask your agent for a chart and give it the song file:
+
+> Chart `track.mp3` as Master 13+. The song is Gypsophila by Refresh Breeze.
+
+Give the BPM if you know it. Without a difficulty and level, the agent writes Master 13.
+
+You can also ask it to extend a chart, fix one, or check whether it is playable.
+
+## Use the scripts yourself
+
+```
+python scripts/analyze_audio.py track.mp3
+python scripts/simai.py check maidata.txt --diff 5 --level 13+
+python scripts/simai.py stats maidata.txt --diff 5 --level 13+
+python scripts/simai.py hands maidata.txt --diff 5 --measures 9-16
+python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
+```
+
+`--diff` is 4 for Expert, 5 for Master and 6 for Re:Master. [SKILL.md](SKILL.md) lists every command, and [playability.md](references/playability.md) explains the error and warning codes.
+
+## Official snippets are not included
+
+`simai.py patterns` searches short examples from official charts. That file, `data/patterns.jsonl`, is not in this repository, so the command stops with an error until you build it from your own collection of `maidata.txt` files:
+
+```
+python scripts/mine_corpus.py PATH_TO_CHARTS
+```
+
+This also rebuilds `data/profiles.json`, the statistics behind the checks. Keep charts that aren't official out of the folder, or leave them out with `--exclude NAME`. Everything else works without the snippets.
+
+## Limits
+
+- **Play the chart before you trust it.** The checks compare it with official charts, but they can't tell whether it is fun.
+- **Listen to the first measures.** On 62 official songs the analyzer found the exact BPM on 57 and the right downbeat on 51. It says so when its confidence is low.
+- The analyzer expects one constant tempo and four beats per measure.
+
+## Tests
+
+```
+python scripts/test_simai.py
+```
+
+---
+
+This is a fan project. It is not affiliated with SEGA.

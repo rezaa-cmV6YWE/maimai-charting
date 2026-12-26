@@ -228,7 +228,7 @@ Percentages are the share of charts at that level that contain the tag.
 
 | Result | First thing to change |
 |---|---|
-| `instants_per_sec` well above the middle | Overcharted. Do this first. Delete the weakest single taps, quiet sections before loud ones. If `notes` then falls short, turn singles that sit on an accent into pairs, stars or holds |
+| `instants_per_sec` well above the middle | Overcharted. Do this first. Delete the weakest single taps, quiet sections before loud ones, but **never an accent of the figure**: check with `--accents` ([how](music-mapping.md#5-choosing-which-onsets-become-notes)), and do not turn a syncopated rhythm into even 8ths. If `notes` then falls short, turn singles that sit on an accent into pairs, stars or holds |
 | `instants_per_sec` low | Undercharted. Find loud sections marked `under` by `analyze_audio.py --check` and fill them from the followed part |
 | `over` or `under` in the density table | `over` in the climax is right. In a quiet block: cut to about a third of the chart's average. `under` in a loud one: close the long gaps. A block may stay if the music explains it ([section 12](music-mapping.md#12-checking-the-result)) |
 | W13 or `touch_on_beat` low | Shift the touch or the whole run to the beat, or make it a tap. Many at once: test the beat grid for a half-beat error first ([section 3](music-mapping.md#3-check-the-downbeat)) |

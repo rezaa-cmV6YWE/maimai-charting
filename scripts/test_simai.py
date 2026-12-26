@@ -863,6 +863,29 @@ class TempoChangeTests(unittest.TestCase):
         for i, note in enumerate(notes):
             self.assertLess(abs(note.sec - 1 - i * 0.065), 0.02)
 
+    def test_accents_find_a_syncopated_figure_under_steady_drums(self):
+        rate = 24000
+        random = np.random.default_rng(1)
+        audio = np.zeros(17 * rate)
+
+        def add(sec, sound):
+            at = round(sec * rate)
+            audio[at:at + len(sound)] += sound
+
+        decay = np.exp(-np.arange(2400) / 500)
+        chord = sum(np.sin(2 * np.pi * f * np.arange(2400) / rate) for f in (330, 440, 554)) * decay * 0.3
+        for slot in range(128):
+            add(slot / 8, random.normal(0, 0.05, 2400) * decay)  # a hi-hat on every 16th
+            if slot % 16 in (0, 8, 11, 14):
+                add(slot / 8, chord)
+        grid = analyze_audio.TempoMap.from_changes(0, [(0, 120)])
+        profile = analyze_audio.accent_profile(audio.astype(np.float32), rate, grid, list(range(1, 9)))
+        self.assertEqual(sorted(np.argsort(profile)[-4:]), [0, 8, 11, 14])
+        for text in ("", "0,2", "a"):
+            with self.subTest(text), self.assertRaises(argparse.ArgumentTypeError):
+                analyze_audio.measure_list(text)
+        self.assertEqual(analyze_audio.measure_list("20,18"), [18, 20])
+
     def test_start_line_counts_clicks_over_the_music(self):
         power = np.r_[np.zeros(100), np.ones(900)]
         features = analyze_audio.AudioFeatures(np.zeros((1000, 3)), power, 0.01, 10, np.zeros((1, 12)), 1, {})

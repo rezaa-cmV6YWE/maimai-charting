@@ -1114,6 +1114,42 @@ def print_melody(notes: list[MelodyNote], grid: TempoMap, lo: int, hi: int) -> N
         print(f"m{measure:03d} | " + ("  ".join(items) or "none"))
 
 
+def accent_profile(mono: np.ndarray, rate: int, grid: TempoMap, measures: list[int]) -> np.ndarray:
+    """How strongly pitched sounds start on each 16th, averaged over measures (1 = usual)."""
+    window, step = round(0.032 * rate) // 2 * 2, max(1, round(0.0027 * rate))
+    size = 8 * window
+    edges = 440 * 2 ** ((np.arange(55, 90) - 69.5) / 12) * size / rate
+    parts = [slice(math.ceil(a), max(math.ceil(a) + 1, math.ceil(b))) for a, b in zip(edges, edges[1:])]
+    taper = np.hanning(window).astype(np.float32)
+    lag = max(1, round(0.02 * rate / step))
+    reach = round(0.022 * rate / step)
+    rows = []
+    for measure in measures:
+        slots = grid.time_at(4 * (measure - 1) + np.arange(16) / 4)
+        begin = round((slots[0] - 0.06) * rate)
+        source = np.arange(round((slots[-1] - slots[0] + 0.14) * rate) + window) + begin - window // 2
+        padded = np.where((source >= 0) & (source < len(mono)), mono[np.clip(source, 0, len(mono) - 1)], 0)
+        frames = np.lib.stride_tricks.sliding_window_view(padded, window)[::step]
+        spectrum = np.abs(np.fft.rfft(frames * taper, size, axis=1))
+        level = np.stack([spectrum[:, part].max(axis=1) for part in parts], axis=1)
+        level = np.log1p(20 * level / max(float(np.percentile(level, 99)), 1e-9))
+        rise = np.maximum(level[lag:] - level[:-lag], 0).sum(axis=1)
+        at = np.rint(((slots - 0.01) * rate - begin) / step).astype(int)
+        row = np.array([rise[max(0, i - reach):i + reach + 1].max() for i in at])
+        rows.append(row / max(float(np.median(row)), 1e-9))
+    return np.mean(rows, axis=0)
+
+
+def measure_list(text: str) -> list[int]:
+    try:
+        measures = sorted({int(part) for part in text.split(",")})
+    except ValueError:
+        measures = []
+    if not measures or measures[0] < 1:
+        raise argparse.ArgumentTypeError("use a list of measures such as 18,20,22")
+    return measures
+
+
 def music_start(features: AudioFeatures) -> float:
     """First moment louder than 2% of the loudest one."""
     return int(np.argmax(features.power > features.power.max() * 4e-4)) * features.step
@@ -1222,6 +1258,8 @@ def main() -> int:
                         help="list exact onset beats for measures A-B instead of the map")
     parser.add_argument("--melody", type=measure_range, metavar="A-B",
                         help="list the melody notes of measures A-B, also soft ones, instead of the map")
+    parser.add_argument("--accents", type=measure_list, metavar="M,M,...",
+                        help="average measures that repeat one figure and show its accents on the 16 slots")
     parser.add_argument("--lead-in", type=Path, metavar="OUT",
                         help="write a copy of the track with one measure of silence in front")
     args = parser.parse_args()
@@ -1230,7 +1268,7 @@ def main() -> int:
     try:
         mono, rate, tags = read_audio(args.track)
         features = extract_features(mono, rate, tags)
-        if args.melody is None:
+        if args.melody is None and args.accents is None:
             del mono
         flux = normalized_flux(features.flux)
         spans = find_tempo_changes(flux, features.step) if args.bpm is None or len(args.bpm) == 1 else []
@@ -1285,7 +1323,7 @@ def main() -> int:
             report["check"] = check_chart(args.check, args.diff, best.bpm, peaks, features)
         if args.lead_in is not None:
             add_silence(args.track, args.lead_in, 4 * 60 / changes[0][1])
-        if args.map or (args.check is None and args.onsets is None and args.melody is None):
+        if args.map or (args.check is None and args.onsets is None and args.melody is None and args.accents is None):
             measures = summarize_measures(features, flux, peaks, grid)
             report.update(sections=find_sections(measures), repeats=find_repeats(measures), measures=measures.rows())
         if args.fit or len(changes) > 1:
@@ -1346,6 +1384,13 @@ def main() -> int:
         if lo <= hi:
             print_melody(melody_notes(mono, rate, *map(float, grid.time_at(np.array([4 * (lo - 1), 4 * hi])))),
                          grid, lo, hi)
+    if args.accents is not None:
+        measures = [measure for measure in args.accents if measure <= last_measure]
+        if measures:
+            print("accents of measures " + ",".join(map(str, measures))
+                  + " (1.0 = usual; clearly higher = the figure hits here)")
+            print("slot  " + " ".join(f"{slot:4d}" for slot in range(1, 17)))
+            print("      " + " ".join(f"{value:4.1f}" for value in accent_profile(mono, rate, grid, measures)))
     if "measures" in report:
         print("sections: " + ", ".join(
             f"m{s['start']:03d}-{s['end']:03d} {s['energy']}" + (" (break)" if s["quiet"] else "")

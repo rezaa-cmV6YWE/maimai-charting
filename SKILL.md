@@ -71,6 +71,7 @@ If neither way works, show the user the error and ask before you install Python 
 python scripts/analyze_audio.py TRACK [--bpm B] [--shift K | --first S] [--json OUT]
 python scripts/analyze_audio.py TRACK --bpm B [--shift K] --onsets 57-60
 python scripts/analyze_audio.py TRACK --bpm B --melody 1-16
+python scripts/analyze_audio.py TRACK --bpm B --accents 18,20,22
 python scripts/analyze_audio.py TRACK --bpm B --lead-in track-lead.mp3
 python scripts/analyze_audio.py TRACK --bpm B --check maidata.txt --diff N
 python scripts/analyze_audio.py TRACK --first S --bpm 150,17:225,29.3:150   # tempo map
@@ -149,7 +150,7 @@ Write a table like this and keep to it:
 
 For each block:
 
-1. Look at the slot strings of those measures and choose the onsets to follow. Use one part, not all of them. In the climax that is the driving part, and runs may fill the gaps between its sounds. Settle the rhythm first, positions second.
+1. Look at the slot strings of those measures and choose the onsets to follow. Use one part, not all of them. In the climax that is the driving part, and runs may fill the gaps between its sounds. Settle the rhythm first, positions second. For a riff, stab or groove that repeats, run `--accents` on its measures: every accent gets a hit, and a slot between them stays empty unless it belongs to a fast run.
 2. Fetch a few snippets for the planned tags. Take the idea, then change the start button, direction, shape or rhythm so that it fits this music. Do not copy two official measures in a row.
 3. Write one measure per line, each line starting with its `{div}`, and count the commas.
 4. Decide which hand plays each note. Begin each measure where the hands ended in the last one. Before every pair, ask where both hands are and how many milliseconds they have (`30000 / BPM` for an 8th). After a tap, the other hand should already wait at its half of the pair. From pair to pair, move each hand by one button or not at all unless there is a full beat.
@@ -169,7 +170,8 @@ When a phrase returns, keep its rhythm and its recognizable moment. Then mirror 
 5. Change the music plan to fix a number, for example by adding a slide section or repeating a cell. Do not scatter notes just to move it.
 6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them or it is the climax. Quiet sections marked `over` lose notes first, unless `--melody` shows that the notes are played. A line `music returns loud at` marked `under` must be fixed, and the climax you named must be the densest section.
 7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural.
-8. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
+8. After every change of density, compare the repeated figures with `--accents` again. Onset match cannot see a wrong rhythm in a loud part, because some drum sounds on every slot.
+9. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
 
 ### 6. Report
 

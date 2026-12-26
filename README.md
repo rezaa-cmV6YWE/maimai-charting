@@ -34,11 +34,20 @@ You can also ask it to extend a chart, fix one, or check whether it is playable.
 
 ## Use the scripts yourself
 
-Run these from the skill folder: `~/.agents/skills/maimai-charting`, or `~/.claude/skills/maimai-charting` if you installed only for Claude Code. If the agent hasn't created `.venv` yet, do it first:
+Run these from the skill folder: `~/.agents/skills/maimai-charting`, or `~/.claude/skills/maimai-charting` if you installed only for Claude Code. If the agent hasn't created `.venv` yet, do it first.
+
+On macOS or Linux:
 
 ```
 python3 -m venv .venv
 .venv/bin/python -m pip install numpy soundfile
+```
+
+On Windows:
+
+```
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install numpy soundfile
 ```
 
 In the commands below, `python` means `.venv/bin/python`, or `.venv\Scripts\python.exe` on Windows.

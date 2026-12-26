@@ -26,9 +26,9 @@ That's all. On first use the agent installs the packages the analyzer needs (`nu
 
 Ask your agent for a chart and give it the song file:
 
-> Chart `track.mp3` as Master 13+. The song is Gypsophila by Refresh Breeze.
+> Chart `track.mp3` as Master 13+. The song is Gypsophila by Refresh Breeze. Charter name: Reza.
 
-Give the BPM if you know it. Without a difficulty and level, the agent writes Master 13.
+If you leave something out, such as the charter name, difficulty, level, title or style, the agent asks once before it starts. Every question is optional. If you skip them, it writes Master 13 and signs with its own name. Give the BPM if you know it.
 
 You can also ask it to extend a chart, fix one, or check whether it is playable.
 

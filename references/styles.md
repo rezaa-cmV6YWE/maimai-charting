@@ -107,7 +107,7 @@ Settings: one clear main phrase that returns unchanged, on top of the level's pr
 1. Start from the level's profile and multiply as in section 3. Keep every value between p10 and p90 unless the style is what the user wants most. Even サファ太's BREAKs fit: 1.5 times the middle value for Master 13 is 54, and p90 is 72.
 2. Pick your main tags from "Use more", if they are common at the level ([patterns.md](patterns.md#2-which-tag-at-which-level)). A `star-stream` on Expert 9 is unusual for anybody.
 3. Use what stands under "Use less" sparingly. Do not remove `twin-slide`, `slow-slide` or `chain` from a Master chart; everybody uses them.
-4. Never sign a chart with a real designer's name. Put your own name in `&des` and tell the user which style you aimed at.
+4. Never sign a chart with the name of the designer whose style you copy. `&des` gets the charter name the user gave, or the name of your model or assistant. Tell the user which style you aimed at.
 
 If no style was asked for, use the level's profile and let the music decide.
 

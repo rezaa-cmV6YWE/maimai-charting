@@ -38,7 +38,7 @@ tempo map to keep or correct: --first 1.0469 --bpm 210,9.4:180.526,10.1:210
 - `9.4` is measure 9, beat 4. `9.4+1/2` is half a beat later.
 - A single beat with an odd BPM such as `180.526` is a bridge. The grid of the new part did not start exactly on an old beat, so this beat is stretched or squeezed until it does. Keep it, or every later note is off.
 - A change back to the same BPM, as here, means that the beat stopped or slipped for a moment and went on.
-- `confidence` is always `low` when the tool found a map itself. Do not ask the user for a BPM because of that; check the map as in section 3.
+- `confidence` is always `low` when the tool found a map itself. That alone says nothing against the map; check it as in section 3.
 - Measures, slots, `--onsets`, `sections` and the `grid fit` table all follow the map. `first` can lie in the silence before the first sound.
 
 With a single `--bpm` the tool keeps that tempo, but prints a warning if the grid seems to change.

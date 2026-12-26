@@ -91,14 +91,29 @@ python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
 
 ### 1. Settle the inputs
 
-Song file, difficulty, level, and a style if the user wants one. If they are not given, use Master 13 and no style. Take title and artist from the user or the file tags, never invent them. A tag like `music001034` is an internal number, not a title. Use your own name for `&des` unless the user gives one.
+The only thing you cannot do without is the song file. Run `analyze_audio.py` on it first: it prints the title and artist tags and the BPM, so you know what is really missing. Then **ask the user once** for what is still missing from this table. If only the style is missing, do not ask at all:
+
+| Ask for | If they skip it |
+|---|---|
+| Charter name (notes designer), for `&des` and `&des_N` | The name of your model or assistant, such as Claude |
+| Difficulty: Expert, Master or Re:Master | Master. With only a level given: Expert up to 11+, Master from 12 |
+| Level, such as `13` or `13+` | Expert 10, Master 13, Re:Master 13+ |
+| Title and artist, only if the tags lack them | Title: the file name. Leave `&artist=` empty |
+| Style: a designer from [styles.md](references/styles.md), or a wish such as "many slides" | No special style |
+| BPM, only if the `confidence` on the `bpm:` line is `low`. If the tool printed `tempo changes`, ask whether they know the tempos | Your best reading of the analyzer |
+
+- **One message, all optional.** Put all questions in one form or message, show what you will use for each if they skip it, and say that they can skip any or all of them. Use your question tool if you have one.
+- **Do not ask** for what the user or the tags already gave.
+- **Never ask for these a second time.** The only later question allowed is about a beat grid or tempo map that you cannot settle yourself. An empty answer, "you choose" or "just do it" means the defaults. If nobody can answer, for example when you run as a subagent, use the defaults and go on.
+- Never invent a title or artist. A tag like `music001034` is an internal number, not a title.
+- For a job on an existing chart, take all of this from the file. Do not ask, and keep `&des` as it is.
 
 ### 2. Analyze the song
 
-Run `analyze_audio.py`. Then settle these things before going on:
+Settle these things from the analyzer's output before going on:
 
 - **Tempo changes.** If the tool prints `tempo changes`, or the user says the song changes tempo, follow [gimmicks.md](references/gimmicks.md#2-finding-tempo-changes): correct the map until the `grid fit` table stays within about 10 ms, check the bars after each change, then use that `--first` and `--bpm` map in every later call and the same BPMs in the chart. If no change was printed, run once with `--fit`: values that jump or keep growing, or a row of `?` in a loud part, mean that the tool missed one.
-- **BPM.** If `confidence` is `low` with one tempo and the user gave no BPM, ask for it. If it is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
+- **BPM.** If the user gave one, use it. If `confidence` is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
 - **Beat grid.** This decides whether the whole chart feels on time, so settle it before writing a note. `first` can be off by whole beats and by **half a beat**. Check that kicks sit on slots 1, 5, 9, 13, and that the first sound, section changes and stops fall on slot 1. Kicks on slots 3, 7, 11, 15 mean the grid is half a beat off: run again with `--shift 0.5` or `--shift -0.5`. With `low` downbeat confidence, print the runner-up grid too and compare both. Write one line in the plan saying why you chose this `first`. If you still cannot tell, ask the user.
 - **Form.** Mark intro, verse, build, chorus, break and ending. Use the `sections` and `repeats` lines and the loudness column. Write down which measures come back later.
 
@@ -150,7 +165,7 @@ When a phrase returns, keep its rhythm and its recognizable moment. Then mirror 
 
 ### 6. Report
 
-Tell the user the BPM and `&first`, the level, the results of the three commands, any warnings left in and why, and that nobody has played the chart yet, so it needs a test in a simai player.
+Tell the user the BPM and `&first`, the level, which defaults you used because they gave no answer (charter name, level and so on), the results of the three commands, any warnings left in and why, and that nobody has played the chart yet, so it needs a test in a simai player.
 
 ## Extending or fixing an existing chart
 

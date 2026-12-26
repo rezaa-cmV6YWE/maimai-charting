@@ -53,7 +53,7 @@ On 62 songs with one tempo (all versions), the best tempo was exact in 57. In th
 3. A snare on slots 5 and 13 is the usual beat at the right tempo. A snare on slot 9 only suggests that the tempo is doubled (opinion).
 4. Run again with `--bpm` for your choice.
 
-It matters even though the notes fall at the same times: the slide wait is one beat, so a doubled BPM halves it. If `confidence` is `low` and the user gave no BPM, ask.
+It matters even though the notes fall at the same times: the slide wait is one beat, so a doubled BPM halves it. If `confidence` is `low` and the user gave no BPM, put it in your one round of questions ([SKILL.md, step 1](../SKILL.md#1-settle-the-inputs)).
 
 ## 3. Check the downbeat
 

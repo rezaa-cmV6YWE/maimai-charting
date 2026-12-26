@@ -239,8 +239,9 @@ EX notes (`x`) are judged leniently: a hit within the GOOD window counts as the 
 | W11 | Each chart line fills whole measures. Limits: [syntax, section 10](simai-syntax.md#10-common-mistakes) | Never |
 | W12 | No far move into a pair in a short time ([limits](#moves-into-a-pair)) | 16% of Expert and 36% of Master charts have one, 5% and 10% have three or more |
 | W13 | Not more touches off the beat than in 95% of official charts, `touch_on_beat` not below p10 | 13% of Expert, 17% of Master charts |
-| by hand | No tap on a ring slide's path while it moves | 0.2% of ring slides |
-| by hand | No hit on the button in front of a held touch sensor | Never |
+| W14 | Not flat for the level: at most one of `peak15`, `longest_run`, `run_share` below p10 ([intensity.md](intensity.md)) | 8% of Master 13 to 14+ charts |
+| W15 | No pair straight before or after an alternating run with less than 90 ms per note ([ways out](intensity.md#6-building-runs)) | 3% of Expert and 26% of Master charts have one, 4% of Master charts three or more |
+| by hand | No tap on a ring slide's path while it moves (0.2%), none on the button in front of a held touch sensor | Never |
 
 The checker counts hands, not directions. A passage with no findings can still be awkward, so walk the dense measures through section 3.
 

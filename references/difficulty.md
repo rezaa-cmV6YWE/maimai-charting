@@ -18,10 +18,10 @@ All numbers come from 359 official charts of the current style (FESTiVAL and lat
 
 ## 1. How to use the tables
 
-- **Start with density: hit instants per second** (section 4). An instant is a moment when something is hit; a pair is one instant, and a slide launch is none. Aim at the middle number, not above it, and settle it before any other metric.
+- **Start with density: hit instants per second** (section 4). An instant is a moment when something is hit; a pair is one instant, and a slide launch is none. Aim at the middle number for the average of the chart. **Then decide where the hard part is** ([intensity.md](intensity.md)): a chart that has the middle density everywhere is flat and plays far easier than its level.
 - Find your column. A cell with three numbers is p10/p50/p90: 10% of charts are below the first number, half are below the second, 10% are above the third.
 - Aim near the middle number for the other metrics too, and choose one or two (not density) to push toward an edge. A chart with every metric exactly in the middle has no character. `distinct_tags` has two limits: below p10 the chart is monotonous, and **above p90 it has too many ideas**, none of which lasts long enough to be heard.
-- `python scripts/simai.py stats FILE --diff N --level L` prints these numbers for your chart. `ok` means between p10 and p90. The goals are at least 14 of 20 metrics `ok` and 9 of 13 habits (section 7); about 4 in 5 official charts reach each of them. The tables leave out three metrics that `stats` also prints: `duration` (the song decides), `bound_rate`, and `slide_beats_median` (1 beat up to Expert 11+, half a beat from Expert 12 and on Master).
+- `python scripts/simai.py stats FILE --diff N --level L` prints these numbers for your chart. `ok` means between p10 and p90. The goals are at least 16 of 23 metrics `ok` and 9 of 13 habits (section 7); more than 4 in 5 official charts reach each of them. The tables leave out six metrics that `stats` also prints: `peak15`, `longest_run` and `run_share` ([intensity.md](intensity.md#2-how-hard-at-which-level)), `duration` (the song decides), `bound_rate`, and `slide_beats_median` (1 beat up to Expert 11+, half a beat from Expert 12 and on Master).
 - Small groups are rough guides: Master 11† has 5 charts, 11+ has 6, 14+ has 12, 12† has 13; Expert 8+†, 9 and 11+ have 11 each. **Re:Master rests on only 12 charts, levels 13, 13+ and 15, in one column.** For a Re:Master chart, use the Master column of the same level and treat the Re:Master column as a hint about flavor (against Master 13+: more runs faster than 16ths, 15% of gaps instead of 5%). There is no profile below Expert 8+, above Expert 12+, or below Master 11.
 
 | Metric | Meaning |
@@ -60,7 +60,7 @@ Rank correlation between each metric and the level. 1 means it rises perfectly w
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | | +0.3 | +0.4 | +0.3 | +0.1 | -0.1 | -0.2 | -0.4 | -0.2 | | +0.3 | -0.1 | -0.2 | 0 |
 
-With `--level`, `stats` subtracts this error (the nearest level if yours is missing) and prints the corrected estimate, the raw one and the distance to the target. `check` does the same for W08. **Final target: within 0.5.** If density, speed and tags are at the middle of the profile, stop there: a small remaining gap is the estimate's own error, not a reason to thin good phrases. The estimate counts notes and does not feel movement: an awkward chart is harder than it says.
+With `--level`, `stats` subtracts this error (the nearest level if yours is missing) and prints the corrected estimate, the raw one and the distance to the target. `check` does the same for W08. **Final target: within 0.5.** If density, speed and tags are at the middle of the profile, stop there: a small remaining gap is the estimate's own error, not a reason to thin good phrases. The estimate counts notes and does not feel movement: an awkward chart is harder than it says, and **a flat chart is much easier**. A generated 14+ got 15.0 and the player found it too easy.
 
 ## 3. Expert writing against Master writing
 
@@ -230,10 +230,11 @@ Percentages are the share of charts at that level that contain the tag.
 |---|---|
 | `instants_per_sec` well above the middle | Overcharted. Do this first. Delete the weakest single taps, quiet sections before loud ones. If `notes` then falls short, turn singles that sit on an accent into pairs, stars or holds |
 | `instants_per_sec` low | Undercharted. Find loud sections marked `under` by `analyze_audio.py --check` and fill them from the followed part |
-| `over` or `under` in the density table | `over` in a quiet block: cut to about a third of the chart's average. `under` in a loud one: close the long gaps. A block may stay if the music explains it ([section 12](music-mapping.md#12-checking-the-result)) |
+| `over` or `under` in the density table | `over` in the climax is right. In a quiet block: cut to about a third of the chart's average. `under` in a loud one: close the long gaps. A block may stay if the music explains it ([section 12](music-mapping.md#12-checking-the-result)) |
 | W13 or `touch_on_beat` low | Shift the touch or the whole run to the beat, or make it a tap. Many at once: test the beat grid for a half-beat error first ([section 3](music-mapping.md#3-check-the-downbeat)) |
 | W12 or `far_moves` high | Swap the pair for one where one hand stays or both move one button, or give the join a whole beat |
 | Corrected estimate too high | Read the "Level drivers" line of `stats`: it names the three metrics that push most. For `nps` or `peak8`, thin the densest section. For `slides_per_sec` or `slide_share`, remove a whole slide phrase, not single slides. Remove single hits, not pairs: pairs lower the estimate |
+| W14, or a player finds it too easy | Flat chart. Put fast runs into the climax ([intensity.md](intensity.md#7-when-a-player-says-it-is-too-easy)) |
 | Estimate too low, `nps` ok | Raise the peak: make the last chorus denser and leave the verses alone |
 | Too low, `nps` low | If `instants_per_sec` is `ok`, add pairs, stars and holds. If not, fill 8ths in the busiest sections, and 16ths only where the level has them (section 4) |
 | `min_gap_p5` or `jack_gap` low in a fast song | Compare with one 8th, `30 / bpm` seconds (0.146 at 205 BPM). If your value is an 8th, the tempo causes it and it can stay |

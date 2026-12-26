@@ -77,6 +77,10 @@ DENSITY_RANGES = {
     5: ((0.04, 0.61), (0.36, 1.32), (0.12, 1.25), (0.39, 1.44),
         (0.57, 1.54), (0.61, 1.56), (0.75, 1.62)),
 }
+# The first 8 measures after the music stops and comes back loud: hits per second
+# compared with the whole chart, p20 / p50 / p90 of 47 Expert and 59 Master returns.
+RETURN_BARS = 8
+RETURN_RANGES = {4: (1.00, 1.16, 1.48), 5: (0.90, 1.09, 1.63)}
 
 
 @dataclass
@@ -855,12 +859,29 @@ def random_match_share(onsets: np.ndarray, duration: float) -> float:
     return covered / duration
 
 
+def loud_returns(per_bar: np.ndarray, loudness: np.ndarray, times: np.ndarray, diff: int) -> list[dict]:
+    """Density where the music comes back loud right after a stop or a quiet measure."""
+    low, middle, high = RETURN_RANGES[5 if diff == 6 else diff]
+    count = len(per_bar)
+    digits = np.rint(loudness)
+    average = per_bar.sum() / (times[count] - times[0])
+    rows = []
+    for bar in range(4, count - RETURN_BARS):
+        end = bar + RETURN_BARS
+        if (digits[bar] >= 8 and digits[bar + 1] >= 7 and digits[bar - 1] <= 4
+                and digits[bar:end].mean() >= 7 and average):
+            ratio = float(per_bar[bar:end].sum() / (times[end] - times[bar]) / average)
+            rows.append({"start": bar + 1, "end": end, "ratio": ratio, "official_range": [low, middle, high],
+                         "status": "under" if ratio < low else "ok"})
+    return rows
+
+
 def chart_density(
     chart: Chart, hits: dict[float, list[Note]], first: float, diff: int, features: AudioFeatures,
-) -> list[dict]:
+) -> tuple[list[dict], list[dict]]:
     ranges = DENSITY_RANGES.get(5 if diff == 6 else diff)
     if ranges is None:
-        return []
+        return [], []
     # One bar index per hit instant, regardless of how many notes it contains.
     hit_bars = np.fromiter((int(notes[0].beat // 4) for notes in hits.values()), dtype=int, count=len(hits))
     count = max(math.ceil(chart.length_beats / 4), int(hit_bars.max()) + 1 if hits else 0)
@@ -873,7 +894,7 @@ def chart_density(
     # Use chart downbeats (including BPM changes), not the analyzer estimate.
     count = min(count, int(np.searchsorted(times, features.duration)))
     if not count:
-        return []
+        return [], []
     per_bar = np.bincount(hit_bars[hit_bars < count], minlength=count)
     average = float(per_bar.mean())
     loudness, _ = relative_loudness(db(interval_means(
@@ -891,7 +912,7 @@ def chart_density(
         status = "over" if ratio > upper else "under" if ratio < lower else "ok"
         blocks.append({"start": lo + 1, "end": hi, "loudness": energy, "instants_per_measure": density,
                        "ratio": ratio, "official_range": [lower, upper], "status": status})
-    return blocks
+    return blocks, loud_returns(per_bar, loudness, times, diff)
 
 
 def check_chart(
@@ -940,6 +961,7 @@ def check_chart(
         group["share"] = group["matched"] / group["hit_instants"] if group["hit_instants"] else None
     matched = int(np.count_nonzero(matches))
     launch_matches = int(np.count_nonzero(matching_instants(np.array(list(launches)), onsets, duration)))
+    density, returns = chart_density(chart, hits, first, diff, features)
     return {"chart_first": first, "chart_first_field": key, "hit_instants": len(hits), "matched": matched,
             "share": matched / len(hits) if hits else None,
             "unmatched": unmatched["touch"] + unmatched["other"],
@@ -947,7 +969,7 @@ def check_chart(
             "launch_instants": len(launches), "launch_matched": launch_matches,
             "launch_share": launch_matches / len(launches) if launches else None,
             "random_share": random_match_share(onsets, duration), "tolerance_s": MATCH_S,
-            "density": chart_density(chart, hits, first, diff, features),
+            "density": density, "loud_returns": returns,
             "chart_parse_errors": len(chart.errors)}
 
 
@@ -1006,6 +1028,10 @@ def print_check(check: dict) -> None:
             lo, hi = row["official_range"]
             print(f"m{row['start']:03d}-{row['end']:03d} | {row['loudness']:>2d} | "
                   f"{row['instants_per_measure']:>5.2f} | {row['ratio']:>4.2f} | {lo:.2f}–{hi:.2f} | {row['status']}")
+    for row in check["loud_returns"]:
+        low, middle, high = row["official_range"]
+        print(f"music returns loud at m{row['start']:03d}: m{row['start']:03d}-{row['end']:03d} has {row['ratio']:.2f} "
+              f"of the chart mean, official {low:.2f}/{middle:.2f}/{high:.2f} (p20/p50/p90): {row['status']}")
     for key, label in (("touch", "touches"), ("other", "other hits")):
         misses = [miss for miss in check["unmatched"] if miss["kind"] == key]
         print(f"unmatched {label} (chart measure.beat token):" if misses else f"unmatched {label}: none")

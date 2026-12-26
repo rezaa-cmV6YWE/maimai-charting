@@ -420,6 +420,43 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(metrics["repeat_ratio"], .5)
         self.assertEqual(metrics["each_ratio"], .25)
 
+    def test_effort_metrics_see_runs_the_average_hides(self):
+        # Both have 32 hits in 8 beats at 120 BPM; only the second runs without a break.
+        broken = simai.chart_metrics(parse("{32}" + "1,8,1,8,1,8,1,8,,,,,,,,," * 4 + "E"))
+        steady = simai.chart_metrics(parse("{16}" + "1,8,1,8,1,8,1,8," * 4 + "E"))
+        self.assertEqual((broken["longest_run"], broken["run_share"]), (8, 1))
+        self.assertEqual((steady["longest_run"], steady["run_share"]), (0, 0))  # 125 ms apart
+        faster = simai.chart_metrics(simai.parse_chart("(130){16}" + "1,8,1,8,1,8,1," * 4 + ",1,E"))
+        self.assertEqual((faster["longest_run"], faster["run_share"]), (28, 28 / 29))
+        pairs = simai.chart_metrics(simai.parse_chart("(130){16}1/8,2/7,1/8,2/7,1/8,2/7,1/8,E"))
+        self.assertEqual((pairs["longest_run"], pairs["run_share"]), (7, 0))
+        self.assertEqual(pairs["peak15"], 7 / 15)
+
+    def test_w15_reports_pairs_that_touch_a_fast_alternating_run(self):
+        def pairs(body, bpm=200):  # a 16th is 75 ms
+            chart = simai.parse_chart(f"({bpm}){{16}}{body},E")
+            return [f.beat for f in simai.check_chart(chart, first=2, profiles={}) if f.code == "W15"]
+
+        self.assertEqual(pairs("1,8,1,8,2/7"), [1])
+        self.assertEqual(pairs("1/8,7,2,6,3"), [0])
+        self.assertEqual(pairs("1,8,1,8,2/7", bpm=160), [])  # 94 ms
+        self.assertEqual(pairs("1,8,1,8,,2/7"), [])  # the last 16th before the pair is empty
+        self.assertEqual(pairs("8,1,2,3,4/6"), [])  # the sweep glides into 4
+        self.assertEqual(pairs("8,1,8,1,5/6"), [])  # the other palm takes the pair
+        self.assertEqual(pairs("8,1,8,1,2"), [])
+
+    def test_flat_chart_warning_needs_two_low_metrics(self):
+        bands = dict(p5=0, p10=0, p50=0, p90=1e9, p95=1e9)
+        metrics = {name: bands for name in simai.METRIC_NAMES}
+        chart = simai.parse_chart("(130){16}1,8,1,8,1,8,1,8,E")
+        for limits, flat in (({"longest_run": 9}, False), ({"longest_run": 9, "peak15": 1}, True),
+                             ({"longest_run": 8, "peak15": 1}, False)):
+            with self.subTest(limits):
+                profile = {"n": 9, "metrics": metrics | {k: bands | {"p10": v} for k, v in limits.items()}}
+                profiles = {"groups": {"master": {"14": profile}, "expert": {}}}
+                codes = [f.code for f in simai.check_chart(chart, first=2, level="14", profiles=profiles)]
+                self.assertEqual("W14" in codes, flat)
+
     def test_profile_lookup_and_model_features(self):
         metrics = simai.chart_metrics(parse("{4}1,,1,E"))
         names = ("notes", "log_nps", "inv_jack_gap")
@@ -564,7 +601,7 @@ class AnalysisTests(unittest.TestCase):
                 return out.getvalue()
 
             full = stats("--level", "13")
-            self.assertIn("19/20 metrics ok", full)
+            self.assertIn("22/23 metrics ok", full)
             self.assertIn("Level drivers vs. profile medians: notes +1.00 levels, nps +0.62 levels", full)
             self.assertIn("Slide shapes (chart/official): - 100.0%/50.0%", full)
             self.assertIn("short_lines: 1  0.1/0.2/0.9  high", full)
@@ -784,6 +821,18 @@ class TempoChangeTests(unittest.TestCase):
         for text in ("0", "nan", "17:150", "150,16", "150,17:225,9:100", "150,2.1+1/0:100", "150,x:3"):
             with self.subTest(text), self.assertRaises(argparse.ArgumentTypeError):
                 analyze_audio.bpm_changes(text)
+
+    def test_loud_return_compares_the_measures_after_a_stop(self):
+        times = 2.0 * np.arange(25)
+        loudness = np.array([8.0] * 8 + [0.0] * 2 + [8.0] * 14)
+        per_bar = np.array([8] * 8 + [0] * 2 + [4] * 8 + [8] * 6)
+        row, = analyze_audio.loud_returns(per_bar, loudness, times, 5)
+        self.assertEqual((row["start"], row["end"], row["status"]), (11, 18, "under"))
+        self.assertAlmostEqual(row["ratio"], 4 / (per_bar.sum() / 24))
+        per_bar[10:18] = 10
+        self.assertEqual(analyze_audio.loud_returns(per_bar, loudness, times, 5)[0]["status"], "ok")
+        self.assertEqual(analyze_audio.loud_returns(per_bar, np.full(24, 8.0), times, 5), [])
+        self.assertEqual(analyze_audio.loud_returns(np.zeros(24), loudness, times, 5), [])
 
     def test_grid_fit_tells_a_wrong_bpm_from_a_wrong_start(self):
         beats = np.arange(0, 128, 0.5)

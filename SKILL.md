@@ -61,6 +61,7 @@ If neither way works, show the user the error and ask before you install Python 
 | [references/difficulty.md](references/difficulty.md) | Always, the column for your level |
 | [references/music-mapping.md](references/music-mapping.md) | When charting from audio |
 | [references/patterns.md](references/patterns.md) | When planning sections and joining patterns |
+| [references/intensity.md](references/intensity.md) | Before the plan, for Master 13 and up and Expert 12 and up, and whenever a player calls a chart too easy |
 | [references/gimmicks.md](references/gimmicks.md) | When the tempo changes, and before you place fireworks or an odd slide launch |
 | [references/styles.md](references/styles.md) | When the user names a designer or wants a certain character |
 
@@ -116,6 +117,7 @@ Settle these things from the analyzer's output before going on:
 - **BPM.** If the user gave one, use it. If `confidence` is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
 - **Beat grid.** This decides whether the whole chart feels on time, so settle it before writing a note. `first` can be off by whole beats and by **half a beat**. Check that kicks sit on slots 1, 5, 9, 13, and that the first sound, section changes and stops fall on slot 1. Kicks on slots 3, 7, 11, 15 mean the grid is half a beat off: run again with `--shift 0.5` or `--shift -0.5`. With `low` downbeat confidence, print the runner-up grid too and compare both. Write one line in the plan saying why you chose this `first`. If you still cannot tell, ask the user.
 - **Form.** Mark intro, verse, build, chorus, break and ending. Use the `sections` and `repeats` lines and the loudness column. Write down which measures come back later.
+- **Climax.** Name the one or two places the song builds toward, above all where it comes back loud after a stop ([how](references/intensity.md#3-finding-the-climax)). The chart must be hardest there.
 
 ### 3. Plan every section before writing notes
 
@@ -126,13 +128,15 @@ Write a table like this and keep to it:
 | 1 | none | | | | 0 | |
 | 2-13 | low | melody (mid) | long, long, short-short | slow-slide, bound-hand | 3 | 60-65 |
 | 14-29 | mid | snare and voice | 2 measures, pickup into beat 1 | twin-slide, trill | 5 | |
-| 30-43 | high | lead | 4 measures, stop on the last beat | umiyuri, same-head | 6.5 | 70-83, same rhythm, new paths |
+| 30-43 | high | lead | 4 measures, stop on the last beat | umiyuri, same-head | 5.5 | 70-83, same rhythm, new paths |
+| 84-95 | **climax** | drums, melody as accents inside | 16th runs, two of 16 hits | trill, sweep, break-run | 8 | |
 
 - **Start sections where the music changes**, even if that is measure 14 or 36. A plan with a new section every 8 measures counted from measure 1 means you did not look.
 - **Give each section one rhythm cell** of 2 to 4 measures and build the section from it. This is what makes a chart readable. When the music returns, the rhythm returns.
 - Give each section 2 or 3 pattern tags. Neighboring sections need different main tags unless the music repeats.
 - Over the whole chart, stay between p10 and p90 of `distinct_tags` for the level. More tags is not more variety: it means no idea lasts long enough to be heard.
-- **Set density in hit instants, not in notes.** Take the middle of `instants_per_sec` for the level ([difficulty.md](references/difficulty.md)), convert it to instants per measure with the BPM, and vary it by section: about a third of the average in quiet parts, a little above average in loud ones. Reach the note count with pairs, slides and holds, not with more moments. More instants than the level's middle is the usual cause of an overcharted song.
+- **Set density in hit instants, not in notes.** Take the middle of `instants_per_sec` for the level ([difficulty.md](references/difficulty.md)), convert it to instants per measure with the BPM, and vary it by section: about a third of the average in quiet parts, about average in loud ones, and **about 1.5 times in the climax** ([by level](references/intensity.md#5-setting-a-budget)). Reach the note count with pairs, slides and holds, not with more moments. A chart average above the level's middle is the usual cause of an overcharted song; the same density everywhere is the usual cause of one that is too easy.
+- **Plan the fast runs** from Master 13 up: how many of 8+, 16+ and 32+ hits, and in which measures ([numbers](references/intensity.md#2-how-hard-at-which-level)). A 14+ needs about 15, 8 and 2.
 - **Plan slides in groups** of two to four that answer each other, inside the rhythm cell. On Master nearly every star has another within a measure, on Expert more than half.
 - **Plan rests too.** Breaks and quiet passages get a long slide or hold and very few hits.
 - Decide where the BREAKs go: in groups at accents and landings, more near the end, and whole phrases without any.
@@ -141,25 +145,25 @@ Write a table like this and keep to it:
 
 For each block:
 
-1. Look at the slot strings of those measures and choose the onsets to follow. Use one part, not all of them. Settle the rhythm first, positions second.
+1. Look at the slot strings of those measures and choose the onsets to follow. Use one part, not all of them. In the climax that is the driving part, and runs may fill the gaps between its sounds. Settle the rhythm first, positions second.
 2. Fetch a few snippets for the planned tags. Take the idea, then change the start button, direction, shape or rhythm so that it fits this music. Do not copy two official measures in a row.
 3. Write one measure per line, each line starting with its `{div}`, and count the commas.
 4. Decide which hand plays each note. Begin each measure where the hands ended in the last one. Before every pair, ask where both hands are and how many milliseconds they have (`30000 / BPM` for an 8th). After a tap, the other hand should already wait at its half of the pair. From pair to pair, move each hand by one button or not at all unless there is a full beat.
 5. Put touches on the beat, on a sound the player hears as an accent. An offbeat touch needs a clear syncopated melody note, or a run that starts or ends on the beat. Do not hang touches on offbeat hi-hats.
 6. Mix the pairs and the slides. Two habits give away a generated chart: pairs that are nearly all `1/8`, `2/7`, `3/6`, `4/5`, and slides that are nearly all short lines such as `1-3`.
-7. Run `check --strict-lines --level L --measures A-B` on the block. Fix every E code, W11, W12 (a hand moves too far in too little time) and W13 (touch off the beat). Keep a W12 or W13 only for a reason you can name. `hands` shows a possible route.
+7. Run `check --strict-lines --level L --measures A-B` on the block. Fix every E code, W11, W12 (a hand moves too far in too little time), W13 (touch off the beat) and W15 (a fast run touches a pair). Keep a W12, W13 or W15 only for a reason you can name. `hands` shows a possible route.
 8. Every second block, run `stats --level` on the whole file so far and read only the habits. `check` stays silent about a chart full of mirror pairs, and late repairs cost more than early ones.
 
 When a phrase returns, keep its rhythm and its recognizable moment. Then mirror it (`transform`), move it, or change the slide paths or the last measure. A mirrored phrase needs a new join at both ends.
 
 ### 5. Revise the whole chart
 
-1. `check --strict-lines --level`: no E codes. Fix each W code, or be able to say why it stays.
-2. `stats --level`, metrics: at least 14 of 20 `ok` (81% of modern official charts manage that). If `notes`, `nps`, `slide_share` or `distinct_tags` is out of range, you need a reason in the music. The "Estimated level" line should say `within 0.5`, but the estimate itself is only that precise, so a miss of a few hundredths is no reason to rewrite. The "Level drivers" line shows what to change.
+1. `check --strict-lines --level`: no E codes. Fix each W code, or be able to say why it stays. W14 (too flat) never stays.
+2. `stats --level`, metrics: at least 16 of 23 `ok` (85% of modern official charts manage that). From Master 13 up look at `peak15`, `longest_run` and `run_share` first: the estimated level cannot see a flat chart. If `notes`, `nps`, `slide_share` or `distinct_tags` is out of range, you need a reason in the music. The "Estimated level" line should say `within 0.5`, but the estimate itself is only that precise, so a miss of a few hundredths is no reason to rewrite. The "Level drivers" line shows what to change.
 3. `stats --level`, habits: at least 9 of 13 `ok` (80% of modern official charts manage that). Three of them come from what players disliked in generated charts: `far_moves` and `instants_per_sec` must not be `high`, `touch_on_beat` must not be `low`. Then look at `rhythm_reuse`, `mirror_pairs` and `short_lines`. A high `rhythm_reuse` is fine if the song itself repeats that closely.
 4. `stats`, modern techniques: compare `chains`, the "Slide shapes" line and the "Touch holds" line with the official numbers. If your chart has none of a technique that most charts of the level use, look for a place where the music suits it.
 5. Change the music plan to fix a number, for example by adding a slide section or repeating a cell. Do not scatter notes just to move it.
-6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them. Quiet sections marked `over` lose notes first.
+6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them or it is the climax. Quiet sections marked `over` lose notes first. A line `music returns loud at` marked `under` must be fixed, and the climax you named must be the densest section.
 7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural.
 8. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
 
@@ -184,5 +188,5 @@ Tell the user the BPM and `&first`, the level, which defaults you used because t
 6. No tap on a slide's end button within 100 ms of its end, and none on a held button until after it is released. [Slides](references/playability.md#4-slides)
 7. The faster the notes, the closer together. This holds for pairs too: from a tap to a pair, or from pair to pair, each hand moves one button at most when there is only an 8th at a fast tempo. [Speed and distance](references/playability.md#7-speed-and-distance)
 8. Expert and Master are written differently, not just at different density. [Difficulty](references/difficulty.md)
-9. Every note answers a sound the player hears as an accent, touches above all on the beat. Loud parts are fuller, quiet parts nearly empty. [Music mapping](references/music-mapping.md)
+9. Every note answers a sound the player hears as an accent, touches above all on the beat; only the inside of a fast run may fill the gaps. Quiet parts are nearly empty, and the climax is clearly the hardest part. [Music mapping](references/music-mapping.md), [intensity](references/intensity.md)
 10. Keep the rhythm, change the positions. A phrase that returns in the music returns in the chart. [Repeated music](references/music-mapping.md#8-repeated-music)

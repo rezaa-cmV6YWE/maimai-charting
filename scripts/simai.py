@@ -25,16 +25,22 @@ DEFAULT_ERA = "modern"
 ERAS = (DEFAULT_ERA, "all")
 MODERN_VERSION = 20  # FESTiVAL
 RECENT_VERSION = 27  # CiRCLE PLUS
+EFFORT_NAMES = ("peak15", "longest_run", "run_share")
 METRIC_NAMES = (
     "notes", "duration", "nps", "peak2", "peak8", "each_ratio", "hold_share",
     "slide_share", "touch_share", "ex_share", "breaks", "slides_per_sec", "chains",
     "slide_beats_median", "min_gap_p5", "jack_gap", "bound_gap_p5", "bound_rate",
     "repeat_ratio", "distinct_tags",
-)
-FEATURE_NAMES = METRIC_NAMES + ("log_nps", "log_peak8", "inv_bound_gap_p5", "inv_jack_gap")
+) + EFFORT_NAMES
+# The effort metrics did not improve the level estimate on unseen songs, so it leaves them out.
+FEATURE_NAMES = METRIC_NAMES[:-len(EFFORT_NAMES)] + (
+    "log_nps", "log_peak8", "inv_bound_gap_p5", "inv_jack_gap")
 BUTTON_KINDS = {"tap", "hold"}
 TOUCH_KINDS = {"touch", "touchhold"}
 HOLD_KINDS = {"hold", "touchhold"}
+RUN_GAP = 0.12  # Seconds: 16ths from 125 BPM up, 8ths only from 250 BPM up.
+RUN_HITS = 8  # Hits before a fast run counts as sustained.
+RUN_PAIR_GAP = 0.09  # Seconds: closer than this, official alternating runs rarely touch a pair.
 EPS = 1e-7  # Seconds: distinguish genuine timing gaps from float accumulation.
 ZERO = Fraction(0)
 Segment = tuple[str, str, str | None, str]
@@ -942,6 +948,18 @@ def _peak(groups, seconds: int) -> float:
     return peak / seconds
 
 
+def _fast_runs(secs: list[float]) -> list[tuple[int, int]]:
+    """(first index, hits) of each run of instants that follow one another within RUN_GAP."""
+    runs = []
+    start = 0
+    for i in range(1, len(secs) + 1):
+        if i == len(secs) or secs[i] - secs[i - 1] > RUN_GAP + EPS:
+            if i - start > 1:
+                runs.append((start, i - start))
+            start = i
+    return runs
+
+
 def _repeat_ratio(notes: list[Note]) -> float:
     seen = set()
     repeats = total = 0
@@ -994,6 +1012,7 @@ def chart_metrics(chart: Chart, *, tags=None, activity_notes: list[Note] | None 
                     jack = min(jack, sec - last[pos])
                 last[pos] = sec
     bound = _bound_gaps(notes if activity_notes is None else activity_notes, button_secs)
+    runs = [count for _, count in _fast_runs(secs)]
     counts = Counter(n.kind for n in notes)
     slides = [n for n in notes if n.kind == "slide"]
     count = len(notes)
@@ -1014,6 +1033,8 @@ def chart_metrics(chart: Chart, *, tags=None, activity_notes: list[Note] | None 
         _repeat_ratio(notes), len({tag for tag, _, _ in (
             detect_patterns(chart, activity_notes=activity_notes) if tags is None else tags
         )}),
+        _peak([(sec, 1) for sec in secs], 15), max(runs, default=0),
+        sum(run for run in runs if run >= RUN_HITS) / len(secs) if secs else 0.0,
     )))
 
 
@@ -1298,6 +1319,46 @@ def _reach_findings(chart: Chart, reach: dict, diff: int, level: str | float | N
                           f"{move.distance} buttons in {move.ms:.0f} ms", n.line)
 
 
+def _run_pair_findings(chart: Chart) -> list[Finding]:
+    """Pairs that touch a fast alternating run: one hand has to hit twice in a row.
+
+    A sweep that glides into its half of the pair is fine, and so is a neighbor
+    pair that the other hand can take with one palm.
+    """
+    groups = [group for _, group in _hit_groups(chart.notes)]
+    findings = []
+
+    def single(group):
+        return int(group[0].pos) if len(group) == 1 and group[0].kind in BUTTON_KINDS else None
+
+    for i, pair in enumerate(groups):
+        if len(pair) != 2 or any(n.kind not in BUTTON_KINDS for n in pair):
+            continue
+        buttons = [int(n.pos) for n in pair]
+        for step, text in ((-1, "right after"), (1, "right before")):
+            if not 0 <= i + 2 * step < len(groups):
+                continue
+            near, far = groups[i + step], groups[i + 2 * step]
+            a, b = single(near), single(far)
+            gap = abs(pair[0].sec - near[0].sec)
+            if (a is None or b is None or gap >= RUN_PAIR_GAP - EPS
+                    or abs(near[0].sec - far[0].sec) >= RUN_PAIR_GAP - EPS):
+                continue
+            distances = [_button_gap(a, button) for button in buttons]
+            sweep = _button_gap(a, b) == 1 and any(
+                distance == 1 and _button_gap(b, button) == 2 for distance, button in zip(distances, buttons))
+            if sweep and 0 <= i + 3 * step < len(groups):
+                # 1,8,1,8 into 7 is a trill, although its last two notes point there.
+                before = groups[i + 3 * step]
+                sweep = abs(before[0].sec - far[0].sec) >= RUN_PAIR_GAP - EPS or single(before) != a
+            palm = _button_gap(*buttons) == 1 and min(distances) >= 2
+            if not sweep and not palm:
+                findings.append(Finding("W15", pair[0].beat, pair[0].sec, "/".join(n.token for n in pair),
+                                        f"pair {text} a fast run: the hand that takes {a} must hit again "
+                                        f"within {gap * 1000:.0f} ms"))
+    return findings
+
+
 def touch_timing(chart: Chart):
     """Return touch instant counts and offbeat sites grouped by rhythm."""
     touch = [group[0] for _, group in _instants(n for n in chart.notes if n.kind in TOUCH_KINDS)]
@@ -1460,6 +1521,7 @@ def check_chart(chart: Chart, *, first: float = 0, diff: int = 5,
         add("W06", "first note is less than 1 second after the audio starts", notes[0])
     if measures is None and not any(n.brk and not n.ex for n in notes):
         add("W07", "no BREAK without EX")
+    findings.extend(_run_pair_findings(chart))
     if profiles is None and level is not None:
         profiles = load_profiles()
     if profiles:
@@ -1481,6 +1543,11 @@ def check_chart(chart: Chart, *, first: float = 0, diff: int = 5,
                     value = metrics[key]
                     if (value < target - EPS) if below else (value > target + EPS):
                         add(code, f"{key} {value:.4g} is {'below' if below else 'above'} {quantile} {target:.4g}")
+                low = [f"{key} {metrics[key]:.3g} < {profile['metrics'][key]['p10']:.3g}" for key in EFFORT_NAMES
+                       if metrics[key] < profile["metrics"][key]["p10"] - EPS]
+                if len(low) >= 2:
+                    add("W14", f"too flat for {level}, whatever the average says: {', '.join(low)} "
+                               "(p10 of official charts)")
             estimated = estimate_level(metrics, profiles=profiles)
             if estimated is not None:
                 estimated -= level_bias(profiles, diff, level)
@@ -2054,6 +2121,14 @@ def _measure_stats(chart: Chart, measures: range, notes: list[Note], patterns):
     print(f"Densest {width}-measure window: {best}-{best + width - 1} "
           f"({rate(best, best + width):.2f} hits/s)")
 
+    hit_groups = _hit_groups(notes)
+    runs = [run for run in _fast_runs([group[0].sec for _, group in hit_groups]) if run[1] >= RUN_HITS]
+    text = ", ".join(f"{sum(count >= size for _, count in runs)} of {size}+ hits" for size in (8, 16, 32))
+    longest = sorted(runs, key=lambda run: (-run[1], run[0]))[:3]
+    print(f"Fast runs (gaps up to {RUN_GAP * 1000:.0f} ms): {text}"
+          + ("; longest: " + ", ".join(f"{count} from {_measure_beat(hit_groups[i][0])}" for i, count in longest)
+             if longest else ""))
+
 
 def _show_stats(chart: Chart, diff: int, level: str | None, measures: range | None = None,
                 *, habit_level: str | None = None, era: str = DEFAULT_ERA):
@@ -2316,6 +2391,8 @@ def main(argv=None) -> int:
             else:
                 for f in findings:
                     print(f"{f.code} {_measure_beat(f.beat)} {f.sec:.4f} {f.token} {f.message}")
+                if not findings:
+                    print("check: no findings", file=sys.stderr)
             return int(any(f.code.startswith("E") for f in findings))
     except (OSError, ValueError) as exc:
         print(f"simai: {exc}", file=sys.stderr)

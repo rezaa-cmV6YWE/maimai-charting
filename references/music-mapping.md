@@ -85,7 +85,7 @@ half a beat off | ..xX..xx..x.x.x. | ..X...x...X...x. |
 Write the plan table from [SKILL.md](../SKILL.md) before any notes.
 
 - **Start sections where the music changes**, on whatever measure that is. A plan with a new section every 8 measures from measure 1 was not taken from the song.
-- **Follow one part at a time**: voice in a verse, drums in a break, lead in a chorus. Switch at a section change, not inside a phrase. The MMFC handbook describes an official chart that goes from voice sample to trumpet to guitar to voice this way [MMFC]. For pop songs, Expert usually follows the voice and melody [G-PLAY].
+- **Follow one part at a time**: voice in a verse, drums in a break, lead in a chorus. Switch at a section change, not inside a phrase. **In the climax follow the part that drives (drums, the fastest synth), not a long melody above it** ([intensity.md](intensity.md#4-which-sounds-to-follow-in-a-climax)). The MMFC handbook describes an official chart that goes from voice sample to trumpet to guitar to voice this way [MMFC]. For pop songs, Expert usually follows the voice and melody [G-PLAY].
 - **Contrast.** Give neighboring sections different main tags unless the music repeats ([patterns.md](patterns.md#2-which-tag-at-which-level)).
 
 ## 5. Choosing which onsets become notes
@@ -107,7 +107,7 @@ A typical measure has marks in 11 of 16 slots. Expert charts use 3.6 of them, Ma
 1. **Target.** Convert the level's middle hit instants per second to instants per measure ([difficulty.md](difficulty.md#4-rhythm-and-slides-by-level)), then multiply by the loudness factor of the section (section 9).
 2. **Frame.** Take the marked beats, strongest first.
 3. **The followed part.** Add its half beats and 16ths. They sit mostly in one band.
-4. **Stop at the target**, even if clear onsets are left over. Too many: drop weak 16ths, then weak half beats. Too few notes: make pairs, stars or holds before you add moments.
+4. **Stop at the target**, even if clear onsets are left over. Too many: drop weak 16ths, then weak half beats. Too few notes: make pairs, stars or holds before you add moments. **A climax works the other way**: from Master 13 up, fill the gaps between onsets until the run is complete.
 5. **Fix the rhythm for the phrase** and reuse it (section 8). Do not follow every small difference between measures, and skip a weak mark next to a strong one: it is often the tail of the same sound.
 
 **Off-grid figures.** Uneven marks before a section change or an ending can be triplets or 48ths that the 16 slots have smeared. A straight version may still score well while it loses the fill. Look at the exact beats with `--onsets 57-60` (keep `--bpm` and `--shift` as chosen). It prints every onset as a beat number: `2.33` and `2.67` are triplets, so use `{12}`; `2.17` and `2.83` are 24ths, so use `{24}`; `2.12` and `2.38` are 32nds. Allow about 0.04 either way, and trust strong marks and even spacing over a single odd one. If the figure returns in the song, keep it each time. 74% of Master 13-14 charts use such figures somewhere, but only 18% of Expert 9-10 charts do.
@@ -212,9 +212,9 @@ When a phrase returns much later, for example in the second chorus, keep its rhy
 | Expert | .38 | .58 | .58 | .83 | .81 | .97 | 1.08 | 1.16 |
 | Master | .34 | .52 | .68 | .76 | .84 | .99 | 1.05 | 1.08 |
 
-Multiply your target by it. Master 13 at 180 BPM averages 4.7 instants per measure: about 1.6 in a passage of loudness 2, about 5.1 at loudness 9. The spread is wide (0-2: .1 to .8, loudness 8: .7 to 1.5), so the music may still decide otherwise. Two faults to avoid:
+Multiply your target by it. Master 13 at 180 BPM averages 4.7 instants per measure: about 1.6 in a passage of loudness 2, about 5.1 at loudness 9. The spread is wide (0-2: .1 to .8, loudness 8: .7 to 1.5), so the music may still decide otherwise. **These are middle values; do not give every loud section the same 1.05.** On Master 14 and up a quarter of the loud blocks have 1.4 or more, and that is the climax ([budget](intensity.md#5-setting-a-budget)). Two faults to avoid:
 - **Overcharted:** every onset gets a note, and quiet parts are as busy as the verse. Generated charts had .39 to .79 of their average in quiet measures (0 to 3), official ones .26 to .29. The chart then has no breath and no climax.
-- **Undercharted:** a loud section with long gaps, below .6 of the average at loudness 8. The music pushes and the hands wait.
+- **Undercharted:** a loud section with long gaps, below .6 of the average at loudness 8, or a climax no denser than the verse. The music pushes and the hands wait.
 
 Place in the song matters too: the first tenth has about .65 of the hits of the densest one, the last two tenths are the densest. BREAKs rise from 4% of the total in the first tenth to 13, 16 and 19% in the last three.
 
@@ -237,11 +237,11 @@ Tap and touch 1, hold 2, slide 3, BREAK 5. The star is a separate tap. All BREAK
 
 `python scripts/analyze_audio.py TRACK --bpm B --check FILE --diff N` compares the chart with the sound. Add `--map` for the map as well.
 
-**Density table.** Read it first. Each row is a block of 4 measures: loudness, hit instants per measure, their ratio to the chart's average, the official range for that loudness, and `over`, `under` or `ok`. In `m017-020 | 2 | 5.25 | 1.06 | 0.04–0.61 | over`, from a generated chart, a quiet passage is as busy as the rest. Official charts have a flag too, in 1 of 8 blocks in the median chart, and 3 of 4 charts stay at about a fifth or less. Fix or explain every `over` below loudness 5 and every `under` from 7 up. The table compares a chart with itself, so check `instants_per_sec` as well.
+**Density table.** Read it first. Each row is a block of 4 measures: loudness, hit instants per measure, their ratio to the chart's average, the official range for that loudness, and `over`, `under` or `ok`. In `m017-020 | 2 | 5.25 | 1.06 | 0.04–0.61 | over`, from a generated chart, a quiet passage is as busy as the rest. Official charts have a flag too, in 1 of 8 blocks in the median chart, and 3 of 4 charts stay at about a fifth or less. Fix or explain every `over` below loudness 5 and every `under` from 7 up. The table compares a chart with itself, so check `instants_per_sec` as well, and `ok` is a wide range that a flat chart passes. A line `music returns loud at` marked `under` means that the chart rests where the song hits hardest: rewrite those measures.
 
 **Onset match.** Share of hits within 40 ms of a detected onset, the same for touches and slide launches, then a list of the hits without one. In official charts the p10/p50/p90 are .93/.97/1.0 for all hits on Expert and .85/.91/.97 on Master; for touches the medians are 1.0 and .88, for launches .96.
 - **Higher than official is not better.** Never add or move a note to raise the number. The generated chart above matches 99% of its hits and is overcharted.
-- Below .85, suspect `&first` or the BPM, then read the list. A few listed hits are normal: keep those that complete a rhythm cell.
+- Below .85, suspect `&first` or the BPM, then read the list. Listed hits that complete a rhythm cell or fill a fast run are normal: keep them.
 - Random times already score about .62. A good result proves neither the downbeat nor the half beat (section 3).
 
 ## 13. Sources

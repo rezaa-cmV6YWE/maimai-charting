@@ -5,8 +5,8 @@ An agent skill that teaches AI agents to write maimai DX charts in [simai notati
 The agent can't hear the song or play the chart, so the skill gives it:
 
 - **An audio analyzer** that finds the BPM, the beat grid, the sections and the sounds in each measure.
-- **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, and density that doesn't fit the level.
-- **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, tempo changes and gimmicks, and the styles of official designers.
+- **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, density that doesn't fit the level, and climaxes that are too easy.
+- **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, building a climax, tempo changes and gimmicks, and the styles of official designers.
 
 The rules and numbers are measured on official charts. By default they describe the current style, from FESTiVAL on (359 charts).
 

@@ -208,7 +208,7 @@ A join is good when each hand is already close to its next note. Decide joins by
 | Single slide | Tracing hand on the end button; other hand free since the star | A note at the end moment belongs to the free hand, which must already be near it ([why](playability.md#4-slides)). The tracing hand plays next, half a beat later, 1-3 buttons from the end | 43% of ends have a hit at that instant, on another button. The next single hit is 1-3 buttons from the end in 82%, half a beat later in 60% |
 | Twin, `same-head` | One hand on each end | A pair near both ends, or a rest | Twin follows twin within a measure in 33% |
 | `wifi` | Both near the far side | A pair around the end button | 76% continue with a pair |
-| Trill, stream | On the last two buttons | The hand whose turn it is moves one button | After a trill, 69% of single hits are 1 button from that hand's last note. Spacing stays the same in 75% |
+| Trill, stream | On the last two buttons | The hand whose turn it is moves one button. Never straight into a pair below 90 ms (W15, [ways out](intensity.md#6-building-runs)) | After a trill, 69% of single hits are 1 button from that hand's last note. Spacing stays the same in 75% |
 | Sweep | Sweeping hand at the last note; other hand rested | Other hand starts across, 3-4 buttons away, or a pair | Next note is BREAK in 25%, a pair in 37% |
 | `jack` | One hand on the button; the other free | Neighbor button, or free hand plus a pair | 56% neighbor |
 | `each-run`, `touch-run` | Both hands known, both tired | Half a beat to a beat of rest, then a star or pair | About 70% wait longer than the run's spacing |

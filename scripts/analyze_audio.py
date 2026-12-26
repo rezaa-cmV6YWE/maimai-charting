@@ -1,4 +1,4 @@
-"""Analyze a local song for simai charting (constant tempo, four beats per bar).
+"""Analyze a local song for simai charting (four beats per bar, tempo may change).
 
 Corpus calibration: 61 of 65 non-Utage tracks with audio and charts had a
 single chart tempo. At 0.1% tolerance, the first and top-three results each
@@ -16,6 +16,13 @@ beats. Neither error occurred in the 31 high-confidence calibration results
 with the final cutoffs. A chart's start need not be a musical downbeat, and
 high confidence does not guarantee millisecond timing or resolve tempo octaves.
 
+Tempo changes were tested on official songs that were sped up or slowed down at a
+bar line, because only 4 official songs with a change have local audio. At least
+90% of the song landed within 20 ms of the half-beat grid in 59 of 61 songs with
+one change and 55 of 61 with a change there and back; bar lines stayed right to
+the end in 84 of these 122. One of 61 constant songs got a false change. Parts
+under about 10 s and gradual changes are mostly missed.
+
 On ten official Master charts, onset alignment averaged 92.46% versus 61.71%
 for uniformly random times, unchanged from the original detector. Steady
 hi-hat hints use the map grid and are excluded from this independent check.
@@ -24,7 +31,8 @@ hi-hat hints use the map grid and are excluded from this independent check.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 import json
 import math
 import os
@@ -51,7 +59,14 @@ GRID_BIAS_S = 0.002674
 MATCH_S = 0.04
 STRONG_ONSET = 0.72
 BPM_MIN, BPM_MAX = 60, 320
+TEMPO_WINDOW_S = 10.0
+TEMPO_SWITCH_COST = 1.2
+PHASE_WINDOW_S = 6.0
+PHASE_SWITCH_COST = 1.5
+MEET_WEIGHT = 12.0
+BAR_WEIGHT = 4.0
 BANDS = ("low", "mid", "high")
+BAND_WEIGHTS = np.array([1.15, 1.0, 0.85])
 
 # Modern official constant-tempo charts with local audio. The quiet bin (0–3)
 # uses p10–p75 to catch filling rests; other bins use p8–p92 to keep overall
@@ -124,6 +139,10 @@ def decode(path: Path) -> AudioFeatures:
         raise ValueError("audio is empty")
     mono = audio[:, 0] if audio.shape[1] == 1 else audio.mean(axis=1)
     del audio
+    return extract_features(mono, rate, tags)
+
+
+def extract_features(mono: np.ndarray, rate: int, tags: dict[str, str]) -> AudioFeatures:
     frame_count = (len(mono) + HOP - 1) // HOP
     tail = len(mono) % HOP
     power = np.empty(frame_count, dtype=np.float32)
@@ -209,14 +228,18 @@ def best_phase(
     return float(profile[peak] / profile.mean()), peak * period / bins
 
 
+def beat_weight(signal: np.ndarray) -> np.ndarray:
+    # Positive deviations concentrate weight where timing is observable.
+    return np.maximum(signal - np.median(signal), 0)
+
+
 def infer_tempo(flux: np.ndarray, step: float, given: float | None) -> list[Tempo]:
-    signal = flux @ np.array([1.15, 1.0, 0.85])
+    signal = flux @ BAND_WEIGHTS
     if len(signal) < 2 or np.ptp(signal) == 0:
         if given is None:
             raise ValueError("no rhythmic signal; supply --bpm to use a fixed grid")
         return [Tempo(given, 0.0, GRID_BIAS_S)]
-    # Positive deviations concentrate weight where timing is observable.
-    weight = np.maximum(signal - np.median(signal), 0)
+    weight = beat_weight(signal)
     time = np.arange(len(signal)) * step
     mask = weight > 0
     time, weight = time[mask], weight[mask]
@@ -268,6 +291,224 @@ def infer_tempo(flux: np.ndarray, step: float, given: float | None) -> list[Temp
 
 def half_double(a: float, b: float) -> bool:
     return abs(max(a, b) / min(a, b) - 2) <= 0.01
+
+
+@dataclass
+class TempoMap:
+    """Beat positions and times. Beat 0 is the first bar; each BPM holds until the next change."""
+    beats: np.ndarray
+    times: np.ndarray
+    bpms: np.ndarray
+
+    @classmethod
+    def from_changes(cls, first: float, changes: list[tuple[float, float]]) -> TempoMap:
+        beats, bpms = np.array(changes, dtype=float).T
+        return cls(beats, first + np.r_[0, np.cumsum(np.diff(beats) * 60 / bpms[:-1])], bpms)
+
+    def moved(self, shift: float = 0.0, delay: float = 0.0) -> TempoMap:
+        """Count from `shift` beats later and move the whole grid by `delay` seconds."""
+        start = float(self.time_at(shift))
+        later = self.beats > max(shift, 0)
+        bpm = self.bpms[max(0, np.searchsorted(self.beats, shift, side="right") - 1)]
+        return TempoMap(np.r_[0.0, self.beats[later] - shift], np.r_[start, self.times[later]] + delay,
+                        np.r_[bpm, self.bpms[later]])
+
+    def time_at(self, beats: np.ndarray) -> np.ndarray:
+        i = np.maximum(np.searchsorted(self.beats, beats, side="right") - 1, 0)
+        return self.times[i] + (beats - self.beats[i]) * (60 / self.bpms[i])
+
+    def beat_at(self, times: np.ndarray) -> np.ndarray:
+        i = np.maximum(np.searchsorted(self.times, times, side="right") - 1, 0)
+        return self.beats[i] + (times - self.times[i]) / (60 / self.bpms[i])
+
+
+@dataclass
+class TempoSpan:
+    lo: float
+    hi: float
+    bpm: float
+    phase: float = 0.0
+
+
+def follow_best(score: np.ndarray, cost: float) -> tuple[np.ndarray, np.ndarray]:
+    """Best state per window when each switch costs evidence; returns run edges and states."""
+    total, back = score[0], np.zeros(score.shape, dtype=int)
+    for i in range(1, len(score)):
+        jump = int(total.argmax())
+        stay = total >= total[jump] - cost
+        back[i] = np.where(stay, np.arange(score.shape[1]), jump)
+        total = np.where(stay, total, total[jump] - cost) + score[i]
+    path = [int(total.argmax())]
+    for row in back[:0:-1]:
+        path.append(int(row[path[-1]]))
+    path = np.array(path[::-1])
+    edges = np.r_[0, np.flatnonzero(np.diff(path)) + 1, len(path)]
+    return edges, path[edges[:-1]]
+
+
+def local_tempos(signal: np.ndarray, step: float) -> list[TempoSpan]:
+    """Follow the strongest tempo through overlapping windows."""
+    width, hop = round(TEMPO_WINDOW_S / step), round(1 / step)
+    if len(signal) < 2 * width:
+        return []
+    frames = np.lib.stride_tricks.sliding_window_view(smooth(signal, 0.010 / step), width)[::hop]
+    bpms = np.exp(np.arange(math.log(BPM_MIN), math.log(BPM_MAX), 0.004))
+    score = np.zeros((len(frames), len(bpms)))
+    for start in range(0, len(frames), 32):
+        block = frames[start:start + 32]
+        spectrum = np.fft.rfft(block - block.mean(axis=1, keepdims=True), n=1 << (2 * width - 1).bit_length())
+        ac = np.fft.irfft(np.abs(spectrum) ** 2)[:, :width]
+        ac /= np.maximum(ac[:, :1], 1e-9) * (1 - np.arange(width) / width)
+        for multiple in (1, 2, 4):
+            lag = multiple * 60 / (bpms * step)
+            index = lag.astype(int)
+            score[start:start + 32] += (ac[:, index] * (index + 1 - lag) + ac[:, index + 1] * (lag - index)) / 3
+    edges, states = follow_best(score, TEMPO_SWITCH_COST)
+    times = (edges - 0.5) * hop * step + TEMPO_WINDOW_S / 2
+    times[0], times[-1] = 0, len(signal) * step
+    return [TempoSpan(float(a), float(b), float(bpms[state]))
+            for a, b, state in zip(times[:-1], times[1:], states)]
+
+
+def split_shifted_beats(span: TempoSpan, weight: np.ndarray, step: float) -> list[TempoSpan]:
+    """Split a span of one tempo where its half-beat grid moves and stays moved."""
+    lo, hi = round(span.lo / step), min(round(span.hi / step), len(weight))
+    width, hop = round(PHASE_WINDOW_S / step), round(1 / step)
+    if hi - lo < 2 * width:
+        return [span]
+    bins, half = 24, 30 / span.bpm
+    phase = ((np.arange(lo, hi) * step - span.phase) % half) * (bins / half)
+    left = phase.astype(int)
+    folded = np.zeros((hi - lo, bins))
+    rows = np.arange(hi - lo)
+    folded[rows, left % bins] = weight[lo:hi] * (left + 1 - phase)
+    folded[rows, (left + 1) % bins] += weight[lo:hi] * (phase - left)
+    total = np.cumsum(np.vstack([np.zeros(bins), folded]), axis=0)
+    starts = np.arange(0, hi - lo - width + 1, hop)
+    profile = total[starts + width] - total[starts]
+    profile = profile @ on_grid((np.arange(bins)[:, None] - np.arange(bins)) * (half / bins), half)
+    profile /= np.maximum(profile.mean(axis=1, keepdims=True), 1e-9)
+    edges, _ = follow_best(profile, PHASE_SWITCH_COST)
+    times = span.lo + (edges - 0.5) * hop * step + PHASE_WINDOW_S / 2
+    times[0], times[-1] = span.lo, span.hi
+    return [TempoSpan(float(a), float(b), span.bpm) for a, b in zip(times[:-1], times[1:])]
+
+
+def on_grid(offset: np.ndarray, period: float) -> np.ndarray:
+    """1 on the grid, falling to 0 within a few frames."""
+    distance = np.abs((offset + period / 2) % period - period / 2)
+    return np.exp(-0.5 * (distance / 0.015) ** 2)
+
+
+def find_tempo_changes(flux: np.ndarray, step: float) -> list[TempoSpan]:
+    """Split the song where its beat grid stops fitting; empty for one constant tempo."""
+    signal = flux @ BAND_WEIGHTS
+    weight = beat_weight(signal)
+    time = np.arange(len(signal)) * step
+
+    def part(span: TempoSpan) -> slice:
+        # Windows blur the edges, so fit and compare on the inside of a span.
+        margin = min(3.0, (span.hi - span.lo) / 5)
+        return slice(round((span.lo + margin) / step), round((span.hi - margin) / step))
+
+    def fit(span: TempoSpan) -> TempoSpan:
+        inside = part(span)
+        t, w = time[inside], weight[inside]
+        if not w.any():
+            return span
+        bpm, reach = span.bpm, 0.008
+        for _ in range(3):
+            tries = bpm * np.linspace(1 - reach, 1 + reach, 21)
+            bpm = max((best_phase(t, w, step, b)[0], b) for b in tries)[1]
+            reach /= 8
+        if abs(bpm - round(bpm)) <= 0.05 + 1.5 / (span.hi - span.lo):
+            bpm = float(round(bpm))
+        return TempoSpan(span.lo, span.hi, float(bpm), best_phase(t, w, step, bpm)[1])
+
+    def lift(grid: TempoSpan, over: TempoSpan) -> float:
+        """How much more flux than average falls on this half-beat grid during `over`."""
+        inside = part(over)
+        near = on_grid(time[inside] - grid.phase, 30 / grid.bpm)
+        total = weight[inside].sum()
+        return float(near @ weight[inside] / total / near.mean() - 1) if total else 0.0
+
+    def shared_grid(a: TempoSpan, b: TempoSpan) -> TempoSpan | None:
+        """The span whose grid explains both, or None if the beat really changes."""
+        if a.hi - a.lo < b.hi - b.lo:
+            a, b = b, a
+        own_a, own_b = lift(a, a), lift(b, b)
+        # A few seconds, an ending that rings out, or a passage without a clear
+        # beat of its own cannot prove a change.
+        shortest = TEMPO_WINDOW_S if b.hi >= time[-1] else 6
+        if b.hi - b.lo < shortest or own_b < 0.2 or lift(a, b) >= 0.5 * own_b:
+            return a
+        return b if own_a < 0.2 or lift(b, a) >= 0.5 * own_a else None
+
+    spans = [fit(span) for span in local_tempos(signal, step)]
+    if not spans:
+        return []
+    # Compare tempos in one octave: half and double describe the same grid.
+    main = max(spans, key=lambda s: s.hi - s.lo)
+    octave = infer_tempo(flux[part(main)], step, None)[0].bpm
+    spans = [fit(TempoSpan(s.lo, s.hi, min((s.bpm * m for m in (0.5, 1, 2)), key=lambda b: abs(math.log(b / octave)))))
+             for s in spans]
+    spans = [fit(piece) for span in spans for piece in split_shifted_beats(span, weight, step)]
+
+    def join(i: int, count: int, grid: TempoSpan) -> None:
+        spans[i:i + count] = [fit(TempoSpan(spans[i].lo, spans[i + count - 1].hi, grid.bpm))]
+
+    changed = True
+    while changed and len(spans) > 1:
+        changed = False
+        # Remove the least convincing change first, starting from the shortest span.
+        for i in sorted(range(len(spans) - 1), key=lambda i: min(s.hi - s.lo for s in spans[i:i + 2])):
+            if grid := shared_grid(spans[i], spans[i + 1]):
+                join(i, 2, grid)
+                changed = True
+                break
+        else:
+            # A soft passage can sound late. Its tempo is the same, and the song
+            # returns to exactly the old grid, which a real change would not do.
+            for i in range(len(spans) - 2):
+                a, b, c = spans[i:i + 3]
+                if max(a.bpm, b.bpm, c.bpm) / min(a.bpm, b.bpm, c.bpm) < 1.001 and (grid := shared_grid(a, c)):
+                    join(i, 3, grid)
+                    changed = True
+                    break
+    if len(spans) < 2:
+        return []
+    return spans
+
+
+def join_tempo_spans(spans: list[TempoSpan], first: float, weight: np.ndarray, step: float) -> TempoMap:
+    """Place each change on a beat and join the grids into one count of beats from `first`."""
+    changes = [(0.0, spans[0].bpm)]
+    beat, now = 0, first
+    for old, new in zip(spans, spans[1:]):
+        period, half = 60 / old.bpm, 30 / new.bpm
+        begin = new.phase - GRID_BIAS_S
+        lo = max(now + period, old.lo, old.hi - TEMPO_WINDOW_S / 2)
+        hi = max(lo + period, min(new.hi, old.hi + TEMPO_WINDOW_S / 2))
+        counts = np.arange(math.ceil((lo - now) / period - 1e-6), math.floor((hi - now) / period + 1e-6) + 1)
+        ends = now + counts * period
+        # Flux on the old beats before the change and on the new beats after it.
+        near = np.arange(round(lo / step), min(round(hi / step) + 1, len(weight)))
+        time = near * step - GRID_BIAS_S
+        gain = np.r_[0, np.cumsum(weight[near] * (on_grid(time - now, period) - on_grid(time - begin, 2 * half)))]
+        per_beat = max(1e-9, float(weight[near] @ on_grid(time - now, period)) / len(counts))
+        score = gain[np.clip(np.rint((ends + GRID_BIAS_S) / step).astype(int) - near[0], 0, len(near))] / per_beat
+        # Where music changes tempo, both beats fall together, usually on a bar line.
+        score += MEET_WEIGHT * on_grid(begin - ends, half) + BAR_WEIGHT * ((beat + counts) % 4 == 0)
+        count, end = int(counts[score.argmax()]), float(ends[score.argmax()])
+        gap = (begin - end + half / 2) % half - half / 2
+        if abs(gap) > 0.020:
+            gap = (begin - end + half) % (2 * half) - half
+        if abs(gap) > 0.004:
+            # One beat of an in-between tempo lands exactly on the new grid.
+            changes.append((beat + count - 1, 60 / (period + gap)))
+        beat, now = beat + count, end + (gap if abs(gap) > 0.004 else 0)
+        changes.append((beat, new.bpm))
+    return TempoMap.from_changes(first, list(dict(changes).items()))
 
 
 def interval_means(values: np.ndarray, step: float, left: np.ndarray, right: np.ndarray) -> np.ndarray:
@@ -372,6 +613,14 @@ class Downbeat:
     phase_confidence: str
 
 
+def opening_part(features: AudioFeatures, flux: np.ndarray, end: float) -> tuple[AudioFeatures, np.ndarray]:
+    if end >= features.duration:
+        return features, flux
+    frames, chroma_frames = round(end / features.step), round(end / features.chroma_step)
+    return replace(features, flux=features.flux[:frames], power=features.power[:frames],
+                   chroma=features.chroma[:chroma_frames], duration=end), flux[:frames]
+
+
 def find_downbeat(features: AudioFeatures, flux: np.ndarray, tempo: Tempo) -> Downbeat:
     grid, evidence, phase_score = downbeat_evidence(features, flux, tempo)
     # Compare the four bar starts within each beat phase separately.
@@ -414,13 +663,30 @@ def onset_peaks(flux: np.ndarray, step: float) -> list[tuple[np.ndarray, np.ndar
     return output
 
 
-def mark_steady_hats(slots: np.ndarray, high_flux: np.ndarray, step: float, first: float, slot_s: float) -> None:
+def grid_fit(peaks: list[tuple[np.ndarray, np.ndarray]], grid: TempoMap, duration: float) -> list[dict]:
+    """Typical distance of strong onsets from the half-beat grid, per four measures."""
+    onsets = np.sort(np.concatenate([times[heights >= STRONG_ONSET] for times, heights in peaks]))
+    beats = grid.beat_at(onsets)
+    late = onsets - grid.time_at(np.rint(2 * beats) / 2)
+    tries = np.arange(-120, 121) / 1000
+    rows = []
+    for lo in range(0, math.ceil(grid.beat_at(duration) / 4), 4):
+        near = late[(beats >= 4 * lo - 0.25) & (beats < 4 * lo + 15.75)]
+        votes = np.exp(-0.5 * ((near[:, None] - tries) / 0.010) ** 2).sum(axis=0)
+        # Triplets and syncopation spread out; a grid that fits gathers one peak.
+        clear = len(near) >= 8 and votes.max() >= 0.35 * len(near)
+        rows.append({"start": lo + 1, "end": lo + 4,
+                     "late_ms": round(1000 * float(tries[votes.argmax()])) if clear else None})
+    return rows
+
+
+def mark_steady_hats(slots: np.ndarray, high_flux: np.ndarray, step: float, grid: TempoMap) -> None:
     if len(slots) < 5:
         return
     values = smooth(high_flux, 0.005 / step)
     peaks = local_peaks(values)
     shape = values[peaks] - smooth(values, 0.018 / step)[peaks]
-    positions = (peaks * step - GRID_BIAS_S - first) / slot_s
+    positions = 4 * grid.beat_at(peaks * step - GRID_BIAS_S)
     index = np.rint(positions).astype(int)
     valid = ((values[peaks] >= 0.45) & (shape >= 0.08) & (np.abs(positions - index) <= 0.23)
              & (index >= 0) & (index < len(slots)))
@@ -450,22 +716,20 @@ class Measures:
 
 def summarize_measures(
     features: AudioFeatures, flux: np.ndarray, peaks: list[tuple[np.ndarray, np.ndarray]],
-    bpm: float, first: float,
+    grid: TempoMap,
 ) -> Measures:
-    measure_s = 240 / bpm
-    count = max(0, math.ceil((features.duration - first) / measure_s))
-    start = first + measure_s * np.arange(count)
+    count = max(0, math.ceil(grid.beat_at(features.duration) / 4))
+    beats = grid.time_at(np.arange(count * 4 + 1))
+    start, end = beats[:-1:4], beats[4::4]
     slots = np.zeros((count * 16, len(BANDS)))
     for i, (times, heights) in enumerate(peaks):
-        index = np.rint((times - first) / (measure_s / 16)).astype(int)
+        index = np.rint(4 * grid.beat_at(times)).astype(int)
         valid = (index >= 0) & (index < len(slots))
         np.maximum.at(slots[:, i], index[valid], heights[valid])
-    mark_steady_hats(slots[:, 2], flux[:, 2], features.step, first, measure_s / 16)
-    rms_db = db(interval_means(features.power, features.step, start, start + measure_s))
-    band = interval_means(flux, features.step, start, start + measure_s)
-    beat_s = measure_s / 4
-    beats = first + beat_s * np.arange(count * 4)
-    chroma = interval_means(features.chroma, features.chroma_step, beats, beats + beat_s)
+    mark_steady_hats(slots[:, 2], flux[:, 2], features.step, grid)
+    rms_db = db(interval_means(features.power, features.step, start, end))
+    band = interval_means(flux, features.step, start, end)
+    chroma = interval_means(features.chroma, features.chroma_step, beats[:-1], beats[1:])
     loudness, top = relative_loudness(rms_db)
     quiet = np.zeros(count, dtype=bool)
     if count:
@@ -473,10 +737,10 @@ def summarize_measures(
         # A run touching only the edge of a bar is assigned to its other bar.
         threshold = 10 ** ((top - 30) / 10)
         for lo, hi in runs(smooth(features.power, 0.010 / features.step) <= threshold):
-            begin, end = lo * features.step, min(hi * features.step, features.duration)
-            if end - begin >= 0.75 * beat_s:
-                left = max(0, math.floor((begin + 0.30 * beat_s - first) / measure_s))
-                right = min(count, math.floor((end - 0.30 * beat_s - first) / measure_s) + 1)
+            begin, stop = grid.beat_at(np.array([lo * features.step, min(hi * features.step, features.duration)]))
+            if stop - begin >= 0.75:
+                left = max(0, math.floor((begin + 0.30) / 4))
+                right = min(count, math.floor((stop - 0.30) / 4) + 1)
                 if left < right:
                     quiet[left:right] = True
         quiet |= rms_db <= top - 30
@@ -561,6 +825,12 @@ def find_repeats(measures: Measures) -> list[dict]:
         if len(repeats) == 3:
             break
     return repeats
+
+
+def measure_beat(beat: Fraction) -> str:
+    """Position as simai.py prints it: 17.3+1/2 is half a beat after beat 3 of measure 17."""
+    local = beat % 4 + 1
+    return f"{beat // 4 + 1}.{int(local)}" + (f"+{local % 1}" if local % 1 else "")
 
 
 def matching_instants(times: np.ndarray, onsets: np.ndarray, duration: float) -> np.ndarray:
@@ -661,11 +931,7 @@ def check_chart(
             group["hit_instants"] += 1
             group["matched"] += int(match)
         if not match:
-            beat = notes[0].beat
-            measure = int(beat // 4) + 1
-            local = beat % 4 + 1
-            integer = int(local)
-            coordinate = f"{measure}.{integer}" + (f"+{local - integer}" if local != integer else "")
+            coordinate = measure_beat(notes[0].beat)
             for label in kinds:
                 spellings = dict.fromkeys(note.token for note, kind in zip(notes, labels) if kind == label)
                 unmatched[label].append({"measure_beat": coordinate, "sec": float(time),
@@ -686,7 +952,7 @@ def check_chart(
 
 
 def print_onsets(
-    peaks: list[tuple[np.ndarray, np.ndarray]], first: float, period: float, last_measure: int, lo: int, hi: int,
+    peaks: list[tuple[np.ndarray, np.ndarray]], grid: TempoMap, last_measure: int, lo: int, hi: int,
 ) -> None:
     """List onsets as exact beats, one line per measure; bands within 20 ms are one onset."""
     found = sorted((float(t), "lmh"[band].upper() if h >= STRONG_ONSET else "lmh"[band])
@@ -700,7 +966,7 @@ def print_onsets(
     rows: dict[int, list[str]] = {m: [] for m in range(lo, min(hi, last_measure) + 1)}
     for time, marks in clusters:
         # Round before splitting so an onset just ahead of a bar line opens the next bar.
-        position = round((time - first) / period, 2)
+        position = round(float(grid.beat_at(time)), 2)
         measure = math.floor(position / 4) + 1
         if measure in rows:
             rows[measure].append(f"{position - 4 * (measure - 1) + 1:.2f}{marks}")
@@ -757,11 +1023,23 @@ def finite_offset(text: str) -> float:
     return value
 
 
-def positive_bpm(text: str) -> float:
-    bpm = float(text)
-    if not math.isfinite(bpm) or bpm <= 0:
-        raise argparse.ArgumentTypeError("BPM must be a positive finite number")
-    return bpm
+def bpm_changes(text: str) -> list[tuple[Fraction, float]]:
+    """Parse `150` or `150,17:225,29.3+1/2:150` into (beat, BPM) pairs."""
+    changes = []
+    for i, part in enumerate(text.split(",")):
+        place, colon, value = part.strip().rpartition(":")
+        try:
+            bpm = float(value)
+            measure, _, local = place.partition(".")
+            beat = 4 * (int(measure) - 1) + sum(map(Fraction, (local or "1").split("+"))) - 1 if colon else Fraction(0)
+        except (ValueError, ZeroDivisionError):
+            raise argparse.ArgumentTypeError("use BPM or BPM,MEASURE:BPM,... such as 150,17:225,29.3:150") from None
+        if not math.isfinite(bpm) or bpm <= 0:
+            raise argparse.ArgumentTypeError("BPM must be a positive finite number")
+        if bool(colon) != (i > 0) or changes and beat <= changes[-1][0]:
+            raise argparse.ArgumentTypeError("start with the first BPM, then list later measures in order")
+        changes.append((beat, bpm))
+    return changes
 
 
 def main() -> int:
@@ -769,11 +1047,14 @@ def main() -> int:
     sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("track", type=Path)
-    parser.add_argument("--bpm", type=positive_bpm)
-    offset = parser.add_mutually_exclusive_group()
-    offset.add_argument("--shift", type=float, choices=tuple(i / 2 for i in range(-7, 8)), metavar="K",
-                        help="move the grid by K beats in half-beat steps (-3.5 to 3.5), wrapping to the first bar")
-    offset.add_argument("--first", type=finite_offset, metavar="S", help="set the map's first bar to S seconds")
+    parser.add_argument("--bpm", type=bpm_changes, metavar="B[,M:B...]",
+                        help="fixed BPM, or a tempo map: 150,17:225,29.3:150 changes at measure 17 and at 29, beat 3")
+    parser.add_argument("--shift", type=float, choices=tuple(i / 2 for i in range(-7, 8)), metavar="K",
+                        help="move the bar lines by K beats in half-beat steps (-3.5 to 3.5), wrapping to the first "
+                             "bar; tempo changes keep their time")
+    parser.add_argument("--first", type=finite_offset, metavar="S", help="set the map's first bar to S seconds")
+    parser.add_argument("--fit", action="store_true",
+                        help="show how late the sounds are on the grid; always shown with a tempo map")
     parser.add_argument("--json", type=Path, metavar="OUT")
     parser.add_argument("--check", type=Path, metavar="MAIDATA")
     parser.add_argument("--diff", type=int, choices=range(1, 8))
@@ -786,18 +1067,38 @@ def main() -> int:
     try:
         features = decode(args.track)
         flux = normalized_flux(features.flux)
-        tempos = infer_tempo(flux, features.step, args.bpm)
+        spans = find_tempo_changes(flux, features.step) if args.bpm is None or len(args.bpm) == 1 else []
+        opening = features.duration
+        if args.bpm is not None:
+            if len(args.bpm) > 1:
+                opening = float(args.bpm[1][0]) * 60 / args.bpm[0][1]
+        elif spans:
+            opening = spans[0].hi
+        # The first bar belongs to the opening tempo, so estimate it from that part.
+        intro, intro_flux = opening_part(features, flux, opening)
+        given = args.bpm[0][1] if args.bpm else spans[0].bpm if spans else None
+        tempos = infer_tempo(intro_flux, features.step, given)
         best = tempos[0]
-        downbeat = find_downbeat(features, flux, best)
+        downbeat = find_downbeat(intro, intro_flux, best)
         period = 60 / best.bpm
-        first = downbeat.first
-        if args.first is not None:
-            first = args.first
-        elif args.shift is not None:
-            first = grid_origin(first + args.shift * period, period, features.step)
+        first = downbeat.first if args.first is None else args.first
+        if args.bpm is None and spans:
+            grid = join_tempo_spans(spans, downbeat.first, beat_weight(flux @ BAND_WEIGHTS), features.step)
+            half_beats = round(2 * (first - downbeat.first) / period) / 2
+            grid = grid.moved(half_beats, first - float(grid.time_at(half_beats)))
+        else:
+            grid = TempoMap.from_changes(first, args.bpm or [(0.0, best.bpm)])
+        if args.shift is not None:
+            moved = grid_origin(first + args.shift * period, period, features.step)
+            half_beats = round(2 * (moved - first) / period) / 2
+            grid = grid.moved(half_beats, moved - float(grid.time_at(half_beats)))
+            first = moved
+        changes = [(Fraction(round(24 * beat), 24), float(bpm)) for beat, bpm in zip(grid.beats, grid.bpms)]
         rival = next((candidate for candidate in tempos[1:] if not half_double(best.bpm, candidate.bpm)), None)
         if args.bpm is not None:
             confidence = "supplied"
+        elif spans:
+            confidence = "low"
         else:
             confidence = "high" if rival is not None and best.score >= 1.15 * rival.score else "low"
         candidates = []
@@ -811,12 +1112,16 @@ def main() -> int:
                                "phase_confidence": downbeat.phase_confidence,
                                "runner_up_shift": downbeat.runner_up_shift, "shift": args.shift,
                                "manual_first": args.first},
+                  "tempo_changes": [{"measure_beat": measure_beat(beat), "sec": float(time), "bpm": bpm}
+                                    for (beat, bpm), time in zip(changes[1:], grid.times[1:])],
                   "candidates": candidates, **features.tags}
         if args.check is not None:
             report["check"] = check_chart(args.check, args.diff, best.bpm, peaks, features)
         if args.map or (args.check is None and args.onsets is None):
-            measures = summarize_measures(features, flux, peaks, best.bpm, first)
+            measures = summarize_measures(features, flux, peaks, grid)
             report.update(sections=find_sections(measures), repeats=find_repeats(measures), measures=measures.rows())
+        if args.fit or len(changes) > 1:
+            report["fit"] = grid_fit(peaks, grid, features.duration)
         if args.json is not None:
             args.json.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except ImportError as exc:
@@ -826,7 +1131,16 @@ def main() -> int:
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")
     print(f"bpm: {best.bpm:.3f}  first: {first:.4f}  confidence: {confidence}  duration: {features.duration:.2f}s")
-    if args.bpm is None:
+    if report["tempo_changes"]:
+        print("tempo changes (measure.beat time BPM): " + ", ".join(
+            f"{c['measure_beat']} {c['sec']:.2f}s {c['bpm']:.6g}" for c in report["tempo_changes"]))
+    if len(changes) > 1 and (args.bpm is None or args.shift is not None):
+        print("tempo map to keep or correct: --first " + f"{first:.4f} --bpm "
+              + ",".join((f"{measure_beat(beat)}:" if beat else "") + f"{bpm:.6g}" for beat, bpm in changes))
+    elif spans:
+        print("warning: the beat grid seems to change near " + ", ".join(f"{s.lo:.1f}s" for s in spans[1:])
+              + "; run without --bpm to see a tempo map")
+    elif args.bpm is None:
         print("tempo candidates (BPM:score): " + ", ".join(
             f"{c['bpm']:.3f}:{c['score']:.3f}"
             + (f" ({'half' if c['bpm'] < c['half_double_of'] else 'double'} of {c['half_double_of']:.3f})"
@@ -835,15 +1149,23 @@ def main() -> int:
         print("  ".join(f"{key}: {features.tags[key]}" for key in ("title", "artist") if key in features.tags))
     text = f"downbeat confidence: {downbeat.confidence} (beat phase: {downbeat.phase_confidence})"
     if args.first is not None or args.shift is not None:
-        correction = "--first" if args.first is not None else f"--shift {args.shift:+g}"
+        correction = " ".join(text for text, value in (("--first", args.first), (f"--shift {args.shift or 0:+g}", args.shift))
+                              if value is not None)
         text += f" (estimate {downbeat.first:.4f}s; using {correction})"
     if downbeat.runner_up_shift is not None:
         text += f"; runner-up: --shift {downbeat.runner_up_shift:+g} from estimate"
     print(text)
+    if "fit" in report:
+        print("grid fit (ms the strong sounds come after the grid; - = before, * = over 25 ms, ? = no clear beat):")
+        cells = [f"m{row['start']:03d}-{row['end']:03d} "
+                 + ("   ?" if row["late_ms"] is None else
+                    f"{row['late_ms']:+4d}" + ("*" if abs(row["late_ms"]) > 25 else "")) for row in report["fit"]]
+        for i in range(0, len(cells), 6):
+            print("  " + " | ".join(f"{cell:<14}" for cell in cells[i:i + 6]).rstrip())
     if args.check is not None:
         print_check(report["check"])
     if args.onsets is not None:
-        print_onsets(peaks, first, period, math.ceil((features.duration - first) / (4 * period)), *args.onsets)
+        print_onsets(peaks, grid, math.ceil(grid.beat_at(features.duration) / 4), *args.onsets)
     if "measures" in report:
         print("sections: " + ", ".join(
             f"m{s['start']:03d}-{s['end']:03d} {s['energy']}" + (" (break)" if s["quiet"] else "")

@@ -1,5 +1,6 @@
-"""Corpus-independent tests for simai.py."""
+"""Corpus-independent tests for simai.py, analyze_audio.py and mine_corpus.py."""
 
+import argparse
 import io
 import json
 import subprocess
@@ -11,6 +12,9 @@ from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
+
+import analyze_audio
 import mine_corpus
 import simai
 
@@ -736,6 +740,77 @@ class TimingWarningTests(unittest.TestCase):
             "run_within": {"count": 1, "share": .25},
         }}}}
         self.assertNotIn("W13", [f.code for f in simai.check_chart(chart, profiles=profiles)])
+
+
+class TempoChangeTests(unittest.TestCase):
+    STEP = 0.005
+
+    def clicks(self, *parts):
+        """Flux of a drum pattern; each part is (BPM, beats, seconds of silence before it)."""
+        rng = np.random.default_rng(1)
+        hits, now = [], 0.0
+        for bpm, beats, pause in parts:
+            now += pause
+            hits += [(now + i * 30 / bpm, (4, 1, 3, 1)[i % 4]) for i in range(2 * beats)]
+            now += beats * 60 / bpm
+        flux = rng.random((round(now / self.STEP), 3)) * 0.1
+        for time, strength in hits:
+            flux[min(round((time + analyze_audio.GRID_BIAS_S) / self.STEP), len(flux) - 1)] += strength
+        return flux
+
+    def tempo_map(self, flux):
+        spans = analyze_audio.find_tempo_changes(flux, self.STEP)
+        weight = analyze_audio.beat_weight(flux @ analyze_audio.BAND_WEIGHTS)
+        return spans and analyze_audio.join_tempo_spans(spans, 0.0, weight, self.STEP)
+
+    def test_constant_tempo_has_no_changes(self):
+        self.assertEqual(self.tempo_map(self.clicks((150, 200, 0))), [])
+
+    def test_change_lands_on_the_bar_where_both_beats_meet(self):
+        grid = self.tempo_map(self.clicks((150, 96, 0), (190, 96, 0), (150, 96, 0)))
+        exact = [(b, v) for b, v in zip(grid.beats, grid.bpms) if b % 4 == 0]
+        self.assertEqual(exact, [(0, 150), (96, 190), (192, 150)])
+        self.assertAlmostEqual(float(grid.time_at(192)), 96 * 60 / 150 + 96 * 60 / 190, delta=0.01)
+
+    def test_pause_moves_the_grid_though_the_tempo_returns(self):
+        grid = self.tempo_map(self.clicks((150, 96, 0), (150, 96, 0.5)))
+        beats = grid.beat_at(38.9 + 0.4 * np.arange(10, 90))
+        np.testing.assert_allclose(2 * beats, np.rint(2 * beats), atol=0.06)
+
+    def test_map_text_uses_measure_and_beat(self):
+        changes = analyze_audio.bpm_changes("150,17:225,29.3+1/2:150.5")
+        self.assertEqual(changes, [(0, 150), (64, 225), (Fraction(229, 2), 150.5)])
+        self.assertEqual([analyze_audio.measure_beat(b) for b, _ in changes], ["1.1", "17.1", "29.3+1/2"])
+        for text in ("0", "nan", "17:150", "150,16", "150,17:225,9:100", "150,2.1+1/0:100", "150,x:3"):
+            with self.subTest(text), self.assertRaises(argparse.ArgumentTypeError):
+                analyze_audio.bpm_changes(text)
+
+    def test_grid_fit_tells_a_wrong_bpm_from_a_wrong_start(self):
+        beats = np.arange(0, 128, 0.5)
+        peaks = [(1 + beats * 60 / 150, np.ones(len(beats)))]
+
+        def late(first, bpm):
+            grid = analyze_audio.TempoMap.from_changes(first, [(0, bpm)])
+            return [row["late_ms"] for row in analyze_audio.grid_fit(peaks, grid, 1 + 126 * 60 / 150)]
+
+        self.assertEqual(late(1, 150), [0] * 8)
+        self.assertEqual(late(0.96, 150), [40] * 8)
+        drift = late(1, 150.2)
+        self.assertEqual(drift, sorted(drift))
+        self.assertGreater(drift[-1], 50)
+        self.assertEqual(analyze_audio.grid_fit([(np.empty(0), np.empty(0))],
+                         analyze_audio.TempoMap.from_changes(0, [(0, 150)]), 6)[0]["late_ms"], None)
+
+    def test_moving_the_first_bar_keeps_every_change_in_place(self):
+        grid = analyze_audio.TempoMap.from_changes(1.0, [(0, 120), (8, 240)])
+        for shift in (-1.5, 0.5, 4, 9):
+            with self.subTest(shift):
+                moved = grid.moved(shift)
+                times = float(grid.time_at(shift)) + np.array([0, 0.3, 2, 6])
+                np.testing.assert_allclose(moved.beat_at(times), grid.beat_at(times) - shift)
+                np.testing.assert_allclose(moved.time_at(moved.beat_at(times)), times)
+                self.assertTrue((np.diff(moved.beats) > 0).all())
+        self.assertEqual(list(grid.moved(-1.5).bpms), [120, 240])
 
 
 class MinerTests(unittest.TestCase):

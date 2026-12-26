@@ -881,6 +881,17 @@ class TempoChangeTests(unittest.TestCase):
         grid = analyze_audio.TempoMap.from_changes(0, [(0, 120)])
         profile = analyze_audio.accent_profile(audio.astype(np.float32), rate, grid, list(range(1, 9)))
         self.assertEqual(sorted(np.argsort(profile)[-4:]), [0, 8, 11, 14])
+        # One repeat that is silent except for two stray hits must not outvote the others.
+        sparse = audio.copy()
+        sparse[8 * rate - 1200:10 * rate] = 0
+        for slot in (2, 5):
+            sparse[round((8 + slot / 8) * rate):][:2400] += chord
+        for measures in (range(1, 9), range(3, 7)):
+            profile = analyze_audio.accent_profile(sparse.astype(np.float32), rate, grid, list(measures))
+            self.assertEqual(sorted(np.argsort(profile)[-4:]), [0, 8, 11, 14])
+            self.assertLess(profile.max(), 10)
+        silent = analyze_audio.accent_profile(np.zeros(17 * rate, np.float32), rate, grid, [1, 2])
+        self.assertEqual(silent.max(), 0)
         for text in ("", "0,2", "a"):
             with self.subTest(text), self.assertRaises(argparse.ArgumentTypeError):
                 analyze_audio.measure_list(text)

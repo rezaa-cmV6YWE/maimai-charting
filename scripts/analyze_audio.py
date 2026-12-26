@@ -1136,7 +1136,10 @@ def accent_profile(mono: np.ndarray, rate: int, grid: TempoMap, measures: list[i
         rise = np.maximum(level[lag:] - level[:-lag], 0).sum(axis=1)
         at = np.rint(((slots - 0.01) * rate - begin) / step).astype(int)
         row = np.array([rise[max(0, i - reach):i + reach + 1].max() for i in at])
-        rows.append(row / max(float(np.median(row)), 1e-9))
+        # In a sparse measure the median is silence, so the mean sets a floor. Without the
+        # floor and the cap, one such repeat would outvote all the others.
+        usual = max(float(np.median(row)), 0.7 * float(row.mean()), 1e-9)
+        rows.append(np.minimum(row / usual, 6))
     return np.mean(rows, axis=0)
 
 

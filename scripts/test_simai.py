@@ -866,7 +866,8 @@ class TempoChangeTests(unittest.TestCase):
     def test_start_line_counts_clicks_over_the_music(self):
         power = np.r_[np.zeros(100), np.ones(900)]
         features = analyze_audio.AudioFeatures(np.zeros((1000, 3)), power, 0.01, 10, np.zeros((1, 12)), 1, {})
-        for first, expected in ((1.0, "4 of the 4"), (0.5, "3 of the 4"), (0.0, "clicks ok"), (-1.0, "clicks ok")):
+        for first, expected in ((1.0, "4 of the 4"), (0.5, "3 of the 4"), (0.0, "2 of the 4"), (-0.5, "1 of the 4"),
+                                (-1.0, "clicks ok")):
             out = io.StringIO()
             with redirect_stdout(out):
                 analyze_audio.print_start(features, first, 0.5, "m001")

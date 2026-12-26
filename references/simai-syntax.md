@@ -42,7 +42,7 @@ E
 | `&inote_N` | The chart itself. It runs until the next line that starts with `&` |
 
 - `N` is the difficulty: 4 = Expert, 5 = Master, 6 = Re:Master. [W510]
-- Save as UTF-8 without BOM. Never start a chart line with `&`. Leave the first measure empty: Majdata clicks on the first 4 beats of the chart, counted from `&first`, and nothing can turn that off. The music should start after them too (95% of official songs with audio leave at least 2 beats, half leave 4). The first note comes at least 1 second into the audio (`check` code W06).
+- Save as UTF-8 without BOM. Never start a chart line with `&`. Leave the first measure empty: Majdata clicks on the first 4 beats of the chart, counted from `&first`, and nothing can turn that off. The music should start after them too: in 64 of 72 official songs with audio no click plays over it. The first note comes at least 1 second into the audio (`check` code W06).
 - Write one measure per line and begin each line with its `{div}`. Then `check --strict-lines` finds every wrong comma count (W11). With `--level`, `check` and `stats` compare with these recent charts; `--era all` compares with charts of all versions.
 
 ## 2. Timing

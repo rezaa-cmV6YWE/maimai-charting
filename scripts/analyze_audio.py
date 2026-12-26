@@ -1123,7 +1123,7 @@ def print_start(features: AudioFeatures, first: float, beat: float, owner: str) 
     start = music_start(features)
     clicks = sum(first + i * beat > start - 0.02 for i in range(START_CLICKS))
     text = f"start: music begins at {start:.2f} s, {(start - first) / beat:.1f} beats after the start of {owner}; "
-    if clicks >= START_CLICKS - 1:
+    if clicks:
         text += (f"{clicks} of the {START_CLICKS} start clicks play over it: put a measure of silence in front "
                  f"({4 * beat:.4f} s, --lead-in OUT)")
     else:

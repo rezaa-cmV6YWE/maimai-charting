@@ -61,6 +61,7 @@ If neither way works, show the user the error and ask before you install Python 
 | [references/difficulty.md](references/difficulty.md) | Always, the column for your level |
 | [references/music-mapping.md](references/music-mapping.md) | When charting from audio |
 | [references/patterns.md](references/patterns.md) | When planning sections and joining patterns |
+| [references/gimmicks.md](references/gimmicks.md) | When the tempo changes, and before you place fireworks or an odd slide launch |
 | [references/styles.md](references/styles.md) | When the user names a designer or wants a certain character |
 
 ## Commands
@@ -69,6 +70,8 @@ If neither way works, show the user the error and ask before you install Python 
 python scripts/analyze_audio.py TRACK [--bpm B] [--shift K | --first S] [--json OUT]
 python scripts/analyze_audio.py TRACK --bpm B [--shift K] --onsets 57-60
 python scripts/analyze_audio.py TRACK --bpm B --check maidata.txt --diff N
+python scripts/analyze_audio.py TRACK --first S --bpm 150,17:225,29.3:150   # tempo map
+python scripts/analyze_audio.py TRACK --fit
 python scripts/simai.py check maidata.txt --diff N --strict-lines [--level L] [--measures 9-16] [--era all]
 python scripts/simai.py stats maidata.txt --diff N [--level L] [--measures 9-16] [--era all]
 python scripts/simai.py show maidata.txt --diff N --measures 9-16
@@ -82,7 +85,7 @@ python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
 - `check` finds errors, `stats` compares the chart with official ones, `show` lists every instant, `hands` suggests which hand plays what and lists the hardest moves.
 - `patterns` without `--tag` lists the tags. Change `--seed` to see other snippets. It searches modern charts only, unless you add `--era all`.
 - `transform` ops: `mirror-lr`, `mirror-ud`, `rot180`, `rotate:K` (K buttons clockwise).
-- When `&first` is the analyzer's `first`, chart measure N is analyzer measure `mN`.
+- When `&first` is the analyzer's `first` and both use the same BPMs, chart measure N is analyzer measure `mN`.
 
 ## Workflow for a new chart
 
@@ -92,9 +95,10 @@ Song file, difficulty, level, and a style if the user wants one. If they are not
 
 ### 2. Analyze the song
 
-Run `analyze_audio.py`. Then settle three things before going on:
+Run `analyze_audio.py`. Then settle these things before going on:
 
-- **BPM.** If `confidence` is `low` and the user gave no BPM, ask for it. If it is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
+- **Tempo changes.** If the tool prints `tempo changes`, or the user says the song changes tempo, follow [gimmicks.md](references/gimmicks.md#2-finding-tempo-changes): correct the map until the `grid fit` table stays within about 10 ms, check the bars after each change, then use that `--first` and `--bpm` map in every later call and the same BPMs in the chart. If no change was printed, run once with `--fit`: values that jump or keep growing, or a row of `?` in a loud part, mean that the tool missed one.
+- **BPM.** If `confidence` is `low` with one tempo and the user gave no BPM, ask for it. If it is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
 - **Beat grid.** This decides whether the whole chart feels on time, so settle it before writing a note. `first` can be off by whole beats and by **half a beat**. Check that kicks sit on slots 1, 5, 9, 13, and that the first sound, section changes and stops fall on slot 1. Kicks on slots 3, 7, 11, 15 mean the grid is half a beat off: run again with `--shift 0.5` or `--shift -0.5`. With `low` downbeat confidence, print the runner-up grid too and compare both. Write one line in the plan saying why you chose this `first`. If you still cannot tell, ask the user.
 - **Form.** Mark intro, verse, build, chorus, break and ending. Use the `sections` and `repeats` lines and the loudness column. Write down which measures come back later.
 

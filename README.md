@@ -6,7 +6,7 @@ The agent can't hear the song or play the chart, so the skill gives it:
 
 - **An audio analyzer** that finds the BPM, the beat grid, the sections and the sounds in each measure.
 - **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, and density that doesn't fit the level.
-- **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, and the styles of official designers.
+- **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, tempo changes and gimmicks, and the styles of official designers.
 
 The rules and numbers are measured on official charts. By default they describe the current style, from FESTiVAL on (359 charts).
 
@@ -76,7 +76,8 @@ This also rebuilds `data/profiles.json`, the statistics behind the checks. Keep 
 
 - **Play the chart before you trust it.** The checks compare it with official charts, but they can't tell whether it is fun.
 - **Listen to the first measures.** On 62 official songs the analyzer found the exact BPM on 57 and the right downbeat on 51. It says so when its confidence is low.
-- The analyzer expects one constant tempo and four beats per measure.
+- **Tell the agent if the song changes tempo.** The analyzer finds most clear tempo changes, but it often misses parts under 10 seconds and gradual changes.
+- The analyzer expects four beats per measure.
 
 ## Tests
 

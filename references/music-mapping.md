@@ -43,7 +43,7 @@ m037 50.84s 9 | xx..xX..xx..x.x. | x...X...x...X... | Xxx.XxxxXxx.X.xx |
 | `m037 50.84s 9` | Measure, start time, loudness 0 to 9 |
 | Three strings | Below 200 Hz (kick, bass), 200-2000 Hz (snare, voice, melody), above 2000 Hz (hi-hat, cymbal) |
 
-A string has 16 slots, one per 16th: `X` strong onset, `x` weak, `.` none. Slots 1, 5, 9, 13 are the beats and 3, 7, 11, 15 the half beats. A steady hi-hat fills the high string with `x`; it says nothing about the melody. The tool assumes one tempo and 4 beats per measure.
+A string has 16 slots, one per 16th: `X` strong onset, `x` weak, `.` none. Slots 1, 5, 9, 13 are the beats and 3, 7, 11, 15 the half beats. A steady hi-hat fills the high string with `x`; it says nothing about the melody. The tool assumes 4 beats per measure. If it prints `tempo changes`, read [gimmicks.md](gimmicks.md#2-finding-tempo-changes) first.
 
 ## 2. Check the BPM
 

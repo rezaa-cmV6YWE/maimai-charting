@@ -239,7 +239,7 @@ In a chain, put one `b` after the last `]`.
 Majdata only, or different between players [MS]:
 - `m` (mines), `<HS*x>` and `<SV*x>` (speed changes), slide code such as `1A357K1[2:1]`, `1v1`.
 - `$`, `@`, `?`, `!`: they change how the star looks. They are part of simai [W1003], but no corpus chart uses them.
-- `[0:0]` durations, and the backtick (two notes a tiny moment apart). Players use different gaps for the backtick, and only 6 corpus charts use it. Use a finer `{div}` instead.
+- `[0:0]` durations, and the backtick (two notes a tiny moment apart). Players use different gaps for the backtick, and only 6 corpus charts use it. Use a finer `{div}` instead. More on tempo changes, fireworks and odd slides: [gimmicks.md](gimmicks.md).
 
 ## 12. Sources
 

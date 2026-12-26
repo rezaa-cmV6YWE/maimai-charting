@@ -1511,7 +1511,10 @@ class _ChartClock:
 
     def beat(self, sec: float) -> Fraction:
         start_sec, beat, bpm = self.points[bisect_right(self._secs, sec + EPS) - 1]
-        return beat + Fraction((sec - start_sec) * float(bpm) / 60).limit_denominator(1_000_000)
+        passed = Fraction((sec - start_sec) * float(bpm) / 60)
+        # Times are rounded, so prefer a position that can be written over a near miss.
+        written = passed.limit_denominator(384)
+        return beat + (written if abs(written - passed) < 1e-5 else passed.limit_denominator(1_000_000))
 
     def seconds(self, beat: Fraction) -> float:
         start_sec, start_beat, bpm = self.points[bisect_right(self._beats, beat) - 1]

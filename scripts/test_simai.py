@@ -621,6 +621,13 @@ class AnalysisTests(unittest.TestCase):
             self.assertIn("Profile data unavailable", errors.getvalue())
 
 
+class ChartClockTests(unittest.TestCase):
+    def test_positions_after_a_tempo_change_stay_readable(self):
+        chart = simai.parse_chart("(185){4},,,,(151.693),,,,(185){16},,,1,E")
+        clock = simai._ChartClock(chart)
+        self.assertEqual(clock.beat(round(chart.notes[0].sec, 7)), Fraction(35, 4))
+
+
 class TimingWarningTests(unittest.TestCase):
     @staticmethod
     def reach_profile():

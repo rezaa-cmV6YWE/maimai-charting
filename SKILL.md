@@ -1,6 +1,6 @@
 ---
 name: maimai-charting
-description: Write, extend or fix maimai DX charts in simai notation (maidata.txt) for Expert, Master and Re:Master. Use for charting a song from audio, designing slide, tap, hold or touch patterns, choosing note density for a level, or checking whether a chart is playable.
+description: Write, extend or fix maimai DX charts in simai notation (maidata.txt) for Expert, Master and Re:Master. Use for charting a song from audio, designing slide, tap, hold or touch patterns, choosing note density for a level, or checking whether a chart is playable. Export a chart video from MajdataEdit in 16:9 or 9:16, take pictures of measures, or play a chart in the Majdata viewer.
 ---
 
 # maimai charting
@@ -64,6 +64,7 @@ If neither way works, show the user the error and ask before you install Python 
 | [references/intensity.md](references/intensity.md) | Before the plan, for Master 13 and up and Expert 12 and up, and whenever a player calls a chart too easy |
 | [references/gimmicks.md](references/gimmicks.md) | When the tempo changes, and before you place fireworks or an odd slide launch |
 | [references/styles.md](references/styles.md) | When the user names a designer or wants a certain character |
+| [references/majdata.md](references/majdata.md) | When the user wants a video, or Majdata is installed and you want to see or play the chart |
 
 ## Commands
 
@@ -82,6 +83,10 @@ python scripts/simai.py show maidata.txt --diff N --measures 9-16
 python scripts/simai.py hands maidata.txt --diff N --measures 9-16
 python scripts/simai.py patterns --tag umiyuri --level 13 --bpm 180 --diff 5 --limit 8 --seed 0
 python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
+python scripts/majdata.py export maidata.txt --diff N --format vertical|wide|both [--measures 9-16] [--out DIR]
+python scripts/majdata.py shot maidata.txt --diff N --measures 9-12 [--step 1/2]
+python scripts/majdata.py play maidata.txt --diff N [--from 9] [--speed 0.5]
+python scripts/majdata.py play --stop
 ```
 
 - `--diff`: 4 = Expert, 5 = Master, 6 = Re:Master. `--level`: `13` or `13+`.
@@ -89,6 +94,7 @@ python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
 - `check` finds errors, `stats` compares the chart with official ones, `show` lists every instant, `hands` suggests which hand plays what and lists the hardest moves.
 - `patterns` without `--tag` lists the tags. Change `--seed` to see other snippets. It searches modern charts only, unless you add `--era all`.
 - `transform` ops: `mirror-lr`, `mirror-ud`, `rot180`, `rotate:K` (K buttons clockwise).
+- `majdata.py` needs Windows and MajdataEdit-NeoX: `export` writes a video, `shot` a picture of every beat, `play` starts the user's viewer. Read [majdata.md](references/majdata.md) before the first call.
 - When `&first` is the analyzer's `first` and both use the same BPMs, chart measure N is analyzer measure `mN`.
 
 ## Workflow for a new chart
@@ -169,13 +175,13 @@ When a phrase returns, keep its rhythm and its recognizable moment. Then mirror 
 4. `stats`, modern techniques: compare `chains`, the "Linked slides" line, the "Slide shapes" line and the "Touch holds" line with the official numbers. If your chart has none of a technique that most charts of the level use, look for a place where the music suits it.
 5. Change the music plan to fix a number, for example by adding a slide section or repeating a cell. Do not scatter notes just to move it.
 6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them or it is the climax. Quiet sections marked `over` lose notes first, unless `--melody` shows that the notes are played. A line `music returns loud at` marked `under` must be fixed, and the climax you named must be the densest section.
-7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural.
+7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural. If Majdata is installed, also look at these passages with `majdata.py shot`.
 8. After every change of density, compare the repeated figures with `--accents` again. Onset match cannot see a wrong rhythm in a loud part, because some drum sounds on every slot.
 9. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
 
 ### 6. Report
 
-Tell the user the BPM and `&first`, the level, which defaults you used because they gave no answer (charter name, level and so on), the results of the three commands, any warnings left in and why, and that nobody has played the chart yet, so it needs a test in a simai player.
+Tell the user the BPM and `&first`, the level, which defaults you used because they gave no answer (charter name, level and so on), the results of the three commands, any warnings left in and why, and that nobody has played the chart yet, so it needs a test in a simai player. If Majdata is installed, offer to export a video.
 
 ## Extending or fixing an existing chart
 
@@ -183,6 +189,16 @@ Tell the user the BPM and `&first`, the level, which defaults you used because t
 2. Change only what was asked. Keep `&first`, the BPM and the measure count.
 3. Check that the measure before and the measure after still join.
 4. Run `check` again and compare: no code may appear that was not there before.
+
+## Export a video
+
+Read [majdata.md](references/majdata.md) first.
+
+1. Run `check` on the chart. An E code means that the video would show a broken chart, so tell the user before you go on.
+2. If the user did not name a format, ask once: 9:16 for phones, 16:9, or both. If nobody can answer, use 16:9. Ask nothing else.
+3. Run `majdata.py export` in the background and tell the user not to minimize or close the viewer window.
+4. Open the contact sheet it prints and look at it.
+5. Report the path, the format and the length. Say that no frames were dropped only if the script printed `0 dropped`. If it warned that dropped frames are unknown, say that instead. The video shows autoplay, so it does not prove that the chart is playable.
 
 ## The ten rules that matter most
 

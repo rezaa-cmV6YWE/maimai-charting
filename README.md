@@ -7,6 +7,7 @@ The agent can't hear the song or play the chart, so the skill gives it:
 - **An audio analyzer** that finds the BPM, the beat grid, the sections, the sounds in each measure and the melody of quiet passages.
 - **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, density that doesn't fit the level, and climaxes that are too easy.
 - **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, building a climax, tempo changes and gimmicks, and the styles of official designers.
+- **A link to MajdataEdit-NeoX** (Windows) that exports the chart as a video, takes pictures of measures so the agent can see them, and plays the chart in the viewer.
 
 The rules and numbers are measured on official charts. By default they describe the current style, from FESTiVAL on (359 charts).
 
@@ -31,6 +32,18 @@ Ask your agent for a chart and give it the song file:
 If you leave something out, such as the charter name, difficulty, level, title or style, the agent asks once before it starts. Every question is optional. If you skip them, it writes Master 13 and signs with its own name. Give the BPM if you know it.
 
 You can also ask it to extend a chart, fix one, or check whether it is playable.
+
+## Export a video
+
+On Windows with [MajdataEdit-NeoX](https://github.com/re-poem/MajdataViewX/releases) 6.3 or newer, ask for a video of any chart:
+
+> Export this chart as a 9:16 video.
+
+- **9:16** puts the jacket, title, level and live score above the circle and the note counts below it.
+- **16:9** is the normal Majdata screen.
+- You can also ask for some measures only, for example as a teaser.
+
+A viewer window opens while it records. Don't minimize or close it. The first export builds a patched copy of the viewer inside the skill (about 400 MB), because record mode is broken in version 6.3.0. Your own Majdata stays unchanged.
 
 ## Use the scripts yourself
 
@@ -58,7 +71,10 @@ python scripts/simai.py check maidata.txt --diff 5 --level 13+
 python scripts/simai.py stats maidata.txt --diff 5 --level 13+
 python scripts/simai.py hands maidata.txt --diff 5 --measures 9-16
 python scripts/simai.py transform --op mirror-lr "{8}1-4[8:1],1,2,3,"
+python scripts/majdata.py export maidata.txt --diff 5 --format vertical
 ```
+
+Videos and pictures need one more package: `.venv\Scripts\python.exe -m pip install imageio-ffmpeg`.
 
 `--diff` is 4 for Expert, 5 for Master and 6 for Re:Master. [SKILL.md](SKILL.md) lists every command, and [playability.md](references/playability.md) explains the error and warning codes.
 
@@ -79,6 +95,7 @@ This also rebuilds `data/profiles.json`, the statistics behind the checks. Keep 
 - **Your track may get a measure of silence in front.** Players click on the first 4 beats of a chart. If the music starts right away, the agent makes a copy of the track that starts later and tells you.
 - **Tell the agent if the song changes tempo.** The analyzer finds most clear tempo changes, but it often misses parts under 10 seconds and gradual changes.
 - The analyzer expects four beats per measure.
+- Videos show autoplay, so they don't prove that a chart is playable.
 
 ## Tests
 

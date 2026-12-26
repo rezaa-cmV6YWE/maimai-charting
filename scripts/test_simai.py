@@ -1,8 +1,9 @@
-"""Corpus-independent tests for simai.py, analyze_audio.py and mine_corpus.py."""
+"""Corpus-independent tests for simai.py, analyze_audio.py, mine_corpus.py and majdata.py."""
 
 import argparse
 import io
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from unittest.mock import patch
 import numpy as np
 
 import analyze_audio
+import majdata
 import mine_corpus
 import simai
 
@@ -989,6 +991,64 @@ class MinerTests(unittest.TestCase):
         picked = mine_corpus.select_snippets(old + modern)
         self.assertEqual([p["version_index"] for p in picked], [20] * 30 + [19] * 10)
         self.assertTrue(all(p not in picked for p in old[:30]))
+
+
+class MajdataTests(unittest.TestCase):
+    def test_holds_and_slides_count_at_their_end(self):
+        body = "{4}1,2b,3h[4:1],4-8[4:1],B1,,E"
+        events = majdata.score_events(parse(body))
+        self.assertEqual(events, [(0, "tap"), (.5, "break"), (1.5, "hold"), (1.5, "tap"), (2, "touch"),
+                                  (2.5, "slide")])
+        # Weights 1 + 5 of 13, plus the bonus for the only BREAK.
+        self.assertAlmostEqual(majdata.score_at(events, 2)[0], 600 / 13 + 1)
+        self.assertAlmostEqual(majdata.score_at(events, len(events))[0], 101)
+        plain = majdata.score_events(parse(body.replace("b", "")))
+        self.assertAlmostEqual(majdata.score_at(plain, len(plain))[0], 100)
+
+    def test_counter_changes_between_two_frames(self):
+        frame = majdata.counter_frame(64.999)
+        self.assertEqual(frame, 3901)
+        self.assertEqual(majdata.ass_time(frame), "0:01:05.01")
+        for frame in range(1, 1300):
+            hours, minutes, seconds = majdata.ass_time(frame).split(":")
+            time = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            self.assertTrue((frame - 1) / 60 < time < frame / 60, frame)
+
+    def test_live_counters_start_with_the_notes_before_a_clip(self):
+        events = [(0, "tap"), (1, "tap"), (4, "tap")]
+        combo = [line for line in majdata.live_lines(events, -2) if "\\pos(704," in line]
+        self.assertEqual([line.rsplit("}", 1)[1] for line in combo], ["2", "3"])
+        self.assertIn(",0:00:00.00,0:00:02.01,", combo[0])
+
+    def test_titles_cannot_inject_ass_and_fit_the_width(self):
+        text = majdata.ass_text(r"a{b}\N" + "\n c")
+        self.assertNotRegex(text, r"(?<!\\)[{}]")
+        self.assertNotIn(r"\N", text)
+        self.assertNotIn("\n", text)
+        for title in ("とても長いタイトル" * 7, "W" * 60, "Short", ""):
+            for bold in (False, True):
+                with self.subTest(title=title, bold=bold):
+                    value, size = majdata.fit(title, 88, 750, bold)
+                    self.assertGreaterEqual(size, 28)
+                    self.assertLessEqual(majdata.text_width(value, size, bold), 750)
+        self.assertEqual(majdata.fit("Short", 88, 750), ("Short", 88))
+
+    def test_packets(self):
+        self.assertEqual(majdata.play_packet(1.5, 1.0, True, True),
+                         bytes.fromhex("03 000000000000f83f 0000803f 01 01"))
+        self.assertEqual(
+            majdata.simai_packet(.5, "花", "a", "", "13+", 4, "(120)1,"),
+            b"\2" + struct.pack("<d", .5) + b"\3\0\0\0\xe8\x8a\xb1" + b"\1\0\0\0a" + b"\0\0\0\0"
+            + b"\3\0\0\x0013+" + b"\4\0\0\0" + b"\7\0\0\0(120)1,")
+
+    def test_output_names_are_valid_and_never_overwrite(self):
+        self.assertEqual(majdata.safe_name("A/B: C?"), "A_B_ C_")
+        self.assertEqual(majdata.safe_name("..."), "chart")
+        with tempfile.TemporaryDirectory() as temp:
+            first = majdata.unused_path(Path(temp), "A")
+            self.assertEqual(first.name, "A.mp4")
+            first.touch()
+            self.assertEqual(majdata.unused_path(Path(temp), "A").name, "A (2).mp4")
 
 
 if __name__ == "__main__":

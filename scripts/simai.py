@@ -40,6 +40,7 @@ TOUCH_KINDS = {"touch", "touchhold"}
 HOLD_KINDS = {"hold", "touchhold"}
 RUN_GAP = 0.12  # Seconds: 16ths from 125 BPM up, 8ths only from 250 BPM up.
 RUN_HITS = 8  # Hits before a fast run counts as sustained.
+LINKED_SLIDES = 3  # Separate slides, end to start, before they read as one line.
 RUN_PAIR_GAP = 0.09  # Seconds: closer than this, official alternating runs rarely touch a pair.
 EPS = 1e-7  # Seconds: distinguish genuine timing gaps from float accumulation.
 ZERO = Fraction(0)
@@ -931,6 +932,34 @@ def detect_patterns(chart: Chart, *, activity_notes: list[Note] | None = None
     return sorted(tags, key=lambda x: (x[1], x[2], x[0]))
 
 
+def linked_slides(chart: Chart) -> list[list[Note]]:
+    """Phrases of LINKED_SLIDES or more separate slides, each starting on the end button of the last.
+
+    The next star comes between the launch of a slide and one beat after its end.
+    """
+    slides = [n for n in chart.notes if n.kind == "slide"]
+    following = {}
+    taken = set()
+    for i, slide in enumerate(slides):
+        for j in range(i + 1, len(slides)):
+            if slides[j].sec > slide.end_sec + 60 / slide.bpm + EPS:
+                break
+            if slides[j].pos == slide.end and slides[j].sec >= slide.launch_sec - EPS and j not in taken:
+                following[i] = j
+                taken.add(j)
+                break
+    phrases = []
+    for i in range(len(slides)):
+        if i in taken:
+            continue
+        phrase = [i]
+        while phrase[-1] in following:
+            phrase.append(following[phrase[-1]])
+        if len(phrase) >= LINKED_SLIDES:
+            phrases.append([slides[k] for k in phrase])
+    return phrases
+
+
 def percentile(values, p: float):
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, int(p * len(ordered)))]
@@ -1163,7 +1192,7 @@ def load_profiles(era: str = DEFAULT_ERA) -> dict | None:
     block = eras[era]
     view = {key: block[key] for key in ("groups", "remaster", "placement", "habits", "touch_holds")}
     view.update(era=era, level_model=data["level_model"] | {"bias": block["bias"]})
-    view.update(reach=block.get("reach", {}), touch_timing=block.get("touch_timing", {}))
+    view.update({key: block.get(key, {}) for key in ("reach", "touch_timing", "linked_slides")})
     if era != "all":
         for key in ("groups", "habits"):
             selected, complete = block[key], eras["all"][key]
@@ -2164,6 +2193,11 @@ def _show_stats(chart: Chart, diff: int, level: str | None, measures: range | No
     comparison = (f" (official {group.title()} charts since {touch_holds['since']}: "
                   f"{recent['share_of_charts']:.0%} use them, p50 {recent['p50']:g}, "
                   f"p90 {recent['p90']:g})" if recent and recent["n"] else "")
+    linked = linked_slides(scoped)
+    official_links = _closest_profile((profiles or {}).get("linked_slides", {}).get(group, {}), level)
+    print(f"Linked slides: {len(linked)} phrases of {LINKED_SLIDES} or more separate slides, end to start"
+          + (" (" + ", ".join(f"{len(p)} from {_measure_beat(p[0].beat)}" for p in linked) + ")" if linked else "")
+          + (f"; {official_links['share']:.0%} of official charts have one" if official_links else ""))
     print(f"Touch holds: {center_holds} on C, {tags['touch-hold']} moments off center{comparison}")
     if measures is None:
         estimated = estimate_level(metrics, profiles=profiles or {})

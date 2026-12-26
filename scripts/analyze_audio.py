@@ -65,6 +65,9 @@ PHASE_WINDOW_S = 6.0
 PHASE_SWITCH_COST = 1.5
 MEET_WEIGHT = 12.0
 BAR_WEIGHT = 4.0
+MELODY_WINDOW_S = 0.07
+MELODY_LOW, MELODY_HIGH = 60, 96  # C4 to C7
+START_CLICKS = 4  # Majdata clicks on the first four beats of the chart, whatever &first says.
 BANDS = ("low", "mid", "high")
 BAND_WEIGHTS = np.array([1.15, 1.0, 0.85])
 
@@ -131,7 +134,7 @@ def harmonic_chroma(mono: np.ndarray, rate: int) -> np.ndarray:
     return chroma
 
 
-def decode(path: Path) -> AudioFeatures:
+def read_audio(path: Path) -> tuple[np.ndarray, int, dict[str, str]]:
     import soundfile as sf
 
     with sf.SoundFile(path) as source:
@@ -141,9 +144,107 @@ def decode(path: Path) -> AudioFeatures:
         audio = source.read(dtype="float32", always_2d=True)
     if len(audio) == 0:
         raise ValueError("audio is empty")
-    mono = audio[:, 0] if audio.shape[1] == 1 else audio.mean(axis=1)
-    del audio
-    return extract_features(mono, rate, tags)
+    return audio[:, 0] if audio.shape[1] == 1 else audio.mean(axis=1), rate, tags
+
+
+def decode(path: Path) -> AudioFeatures:
+    return extract_features(*read_audio(path))
+
+
+def add_silence(path: Path, out: Path, seconds: float) -> None:
+    """Write a copy of the track that starts `seconds` later."""
+    import soundfile as sf
+
+    audio, rate = sf.read(path, dtype="float32", always_2d=True)
+    silence = np.zeros((round(seconds * rate), audio.shape[1]), dtype=np.float32)
+    quality = {"compression_level": 0.0, "bitrate_mode": "VARIABLE"} if out.suffix.lower() == ".mp3" else {}
+    with out.open("xb") as target:
+        sf.write(target, np.concatenate([silence, audio]), rate, format=out.suffix[1:].upper(), **quality)
+
+
+@dataclass
+class MelodyNote:
+    sec: float
+    pitch: int  # MIDI number, 60 = C4
+    strength: float  # 1 = the strongest note start within about 2 seconds
+    unsure: bool  # two neighboring semitones sound at once: beats or a trill
+
+
+def melody_notes(mono: np.ndarray, rate: int, start: float, stop: float) -> list[MelodyNote]:
+    """Starts of the most prominent pitched notes, also soft ones that no onset band shows."""
+    window, step = round(MELODY_WINDOW_S * rate) // 2 * 2, max(1, round(0.003 * rate))
+    begin = round((start - 0.1) * rate)
+    size = round((stop - start + 0.2) * rate)
+    padded = np.zeros(size + window, dtype=np.float32)
+    source = np.arange(len(padded)) + begin - window // 2
+    inside = (source >= 0) & (source < len(mono))
+    padded[inside] = mono[source[inside]]
+    frames = np.lib.stride_tricks.sliding_window_view(padded, window)[::step]
+    pitches = np.arange(MELODY_LOW - 1, MELODY_HIGH + 2)
+
+    def pitch_bins(length: int) -> list[slice]:
+        edges = 440 * 2 ** ((np.append(pitches, pitches[-1] + 1) - 69.5) / 12) * length / rate
+        return [slice(math.ceil(a), max(math.ceil(a) + 1, math.ceil(b))) for a, b in zip(edges, edges[1:])]
+
+    bins = pitch_bins(4 * window)
+    taper = np.hanning(window).astype(np.float32)
+    level = np.empty((len(frames), len(pitches)), dtype=np.float32)
+    for lo in range(0, len(frames), 256):
+        spectrum = np.abs(np.fft.rfft(frames[lo:lo + 256] * taper, 4 * window, axis=1))
+        for column, part in enumerate(bins):
+            level[lo:lo + 256, column] = spectrum[:, part].max(axis=1)
+    lag = max(1, round(0.025 * rate / step))
+    rise = np.zeros_like(level)
+    rise[lag // 2:len(level) - lag + lag // 2] = np.maximum(level[lag:] - level[:-lag], 0)
+    after = np.vstack([level[lag:], np.zeros((lag, level.shape[1]), dtype=np.float32)])
+    loudest = rise.max(axis=1)
+    reach, near = round(2.1 * rate / step), round(0.03 * rate / step)
+
+    long = round(0.25 * rate)
+    long_bins = pitch_bins(4 * long)
+    long_taper = np.hanning(long)
+
+    def two_semitones(sec: float, column: int) -> bool:
+        at = max(0, round((sec - 0.075) * rate))
+        part = mono[at:at + long]
+        if len(part) < long:
+            return False
+        spectrum = np.abs(np.fft.rfft(part * long_taper, 4 * long))
+        own = spectrum[long_bins[column]].max()
+        for other in (column - 1, column + 1):
+            bins_ = long_bins[other]
+            peak = bins_.start + int(spectrum[bins_].argmax())
+            # A real second tone has its own peak; the skirt of the first one has none.
+            if (0.35 * own <= spectrum[peak] <= own / 0.35 and spectrum[peak - 1] < spectrum[peak]
+                    and spectrum[peak + 1] < spectrum[peak]):
+                return True
+        return False
+
+    notes: list[MelodyNote] = []
+    for i in range(near, len(level) - near):
+        if not loudest[i]:
+            continue
+        around = slice(i - near, i + near + 1)
+        reference = loudest[max(0, i - reach):i + reach].max()
+        floor = max(0.3 * reference, 0.5 * loudest[around].max())
+        for column in np.flatnonzero(rise[i, 1:-1] >= floor) + 1:
+            value = rise[i, column]
+            if (value < rise[around, column].max() or after[i, column] < after[i, column - 1:column + 2].max()
+                    or any(column - gap >= 1 and rise[around, column - gap].max() > 0.5 * value
+                           for gap in (12, 19, 24))):  # an overtone of a lower note
+                continue
+            sec = (begin + i * step) / rate
+            if not start - 0.02 <= sec < stop - 0.02:
+                continue
+            note = MelodyNote(sec, int(pitches[column]), float(value / reference), False)
+            if notes and sec - notes[-1].sec < 0.03:
+                if note.strength > notes[-1].strength:
+                    notes[-1] = note
+            else:
+                notes.append(note)
+    for note in notes:
+        note.unsure = two_semitones(note.sec, note.pitch - int(pitches[0]))
+    return notes
 
 
 def extract_features(mono: np.ndarray, rate: int, tags: dict[str, str]) -> AudioFeatures:
@@ -866,7 +967,7 @@ def loud_returns(per_bar: np.ndarray, loudness: np.ndarray, times: np.ndarray, d
     digits = np.rint(loudness)
     average = per_bar.sum() / (times[count] - times[0])
     rows = []
-    for bar in range(4, count - RETURN_BARS):
+    for bar in range(4, count - RETURN_BARS + 1):
         end = bar + RETURN_BARS
         if (digits[bar] >= 8 and digits[bar + 1] >= 7 and digits[bar - 1] <= 4
                 and digits[bar:end].mean() >= 7 and average):
@@ -998,6 +1099,38 @@ def print_onsets(
         print(f"m{measure:03d} | " + ("  ".join(onsets) or "none"))
 
 
+def print_melody(notes: list[MelodyNote], grid: TempoMap, lo: int, hi: int) -> None:
+    names = "C C# D D# E F F# G G# A A# B".split()
+    rows: dict[int, list[str]] = {m: [] for m in range(lo, hi + 1)}
+    for note in notes:
+        position = round(float(grid.beat_at(note.sec)), 2)
+        measure = math.floor(position / 4) + 1
+        if measure in rows:
+            rows[measure].append(f"{position - 4 * (measure - 1) + 1:.2f} {names[note.pitch % 12]}{note.pitch // 12 - 1}"
+                                 + ("~" if note.unsure else "") + ("" if note.strength >= 0.5 else "-"))
+    print("melody as beat and pitch (C4 = middle C; - = soft, "
+          "~ = two neighboring semitones at once, held notes that beat or a trill)")
+    for measure, items in rows.items():
+        print(f"m{measure:03d} | " + ("  ".join(items) or "none"))
+
+
+def music_start(features: AudioFeatures) -> float:
+    """First moment louder than 2% of the loudest one."""
+    return int(np.argmax(features.power > features.power.max() * 4e-4)) * features.step
+
+
+def print_start(features: AudioFeatures, first: float, beat: float, owner: str) -> None:
+    start = music_start(features)
+    clicks = sum(first + i * beat > start - 0.02 for i in range(START_CLICKS))
+    text = f"start: music begins at {start:.2f} s, {(start - first) / beat:.1f} beats after the start of {owner}; "
+    if clicks >= START_CLICKS - 1:
+        text += (f"{clicks} of the {START_CLICKS} start clicks play over it: put a measure of silence in front "
+                 f"({4 * beat:.4f} s, --lead-in OUT)")
+    else:
+        text += "start clicks ok"
+    print(text)
+
+
 def measure_range(text: str) -> tuple[int, int]:
     low, _, high = text.partition("-")
     try:
@@ -1087,11 +1220,18 @@ def main() -> int:
     parser.add_argument("--map", action="store_true", help="include the map with --check")
     parser.add_argument("--onsets", type=measure_range, metavar="A-B",
                         help="list exact onset beats for measures A-B instead of the map")
+    parser.add_argument("--melody", type=measure_range, metavar="A-B",
+                        help="list the melody notes of measures A-B, also soft ones, instead of the map")
+    parser.add_argument("--lead-in", type=Path, metavar="OUT",
+                        help="write a copy of the track with one measure of silence in front")
     args = parser.parse_args()
     if (args.check is None) != (args.diff is None):
         parser.error("--check and --diff must be used together")
     try:
-        features = decode(args.track)
+        mono, rate, tags = read_audio(args.track)
+        features = extract_features(mono, rate, tags)
+        if args.melody is None:
+            del mono
         flux = normalized_flux(features.flux)
         spans = find_tempo_changes(flux, features.step) if args.bpm is None or len(args.bpm) == 1 else []
         opening = features.duration
@@ -1143,7 +1283,9 @@ def main() -> int:
                   "candidates": candidates, **features.tags}
         if args.check is not None:
             report["check"] = check_chart(args.check, args.diff, best.bpm, peaks, features)
-        if args.map or (args.check is None and args.onsets is None):
+        if args.lead_in is not None:
+            add_silence(args.track, args.lead_in, 4 * 60 / changes[0][1])
+        if args.map or (args.check is None and args.onsets is None and args.melody is None):
             measures = summarize_measures(features, flux, peaks, grid)
             report.update(sections=find_sections(measures), repeats=find_repeats(measures), measures=measures.rows())
         if args.fit or len(changes) > 1:
@@ -1156,6 +1298,9 @@ def main() -> int:
         raise
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")
+    if args.lead_in is not None:
+        print(f"wrote {args.lead_in}: {4 * 60 / changes[0][1]:.4f} s of silence in front, "
+              "so every sound is one measure later and `first` stays the same")
     print(f"bpm: {best.bpm:.3f}  first: {first:.4f}  confidence: {confidence}  duration: {features.duration:.2f}s")
     if report["tempo_changes"]:
         print("tempo changes (measure.beat time BPM): " + ", ".join(
@@ -1189,9 +1334,18 @@ def main() -> int:
         for i in range(0, len(cells), 6):
             print("  " + " | ".join(f"{cell:<14}" for cell in cells[i:i + 6]).rstrip())
     if args.check is not None:
+        print_start(features, report["check"]["chart_first"], period, "the chart")
         print_check(report["check"])
+    else:
+        print_start(features, first, period, "m001")
+    last_measure = math.ceil(grid.beat_at(features.duration) / 4)
     if args.onsets is not None:
-        print_onsets(peaks, grid, math.ceil(grid.beat_at(features.duration) / 4), *args.onsets)
+        print_onsets(peaks, grid, last_measure, *args.onsets)
+    if args.melody is not None:
+        lo, hi = args.melody[0], min(args.melody[1], last_measure)
+        if lo <= hi:
+            print_melody(melody_notes(mono, rate, *map(float, grid.time_at(np.array([4 * (lo - 1), 4 * hi])))),
+                         grid, lo, hi)
     if "measures" in report:
         print("sections: " + ", ".join(
             f"m{s['start']:03d}-{s['end']:03d} {s['energy']}" + (" (break)" if s["quiet"] else "")

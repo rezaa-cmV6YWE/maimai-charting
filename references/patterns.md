@@ -72,7 +72,7 @@ A star on every beat and a tap on every half beat. While one hand traces, the ot
 - Vary: put the half-beat tap on the star's own button (55% of Master runs) or give it to the other hand (41%), but do not mix the two in one run (4%). The next star may be 0 to 4 buttons away, 2 a little more often than the rest. Run length 4 to 7 stars. End with a longer slide, a sweep or a pair.
 - Breaks: a half-beat slide arrives exactly on the next half-beat tap, so that tap must be on another button (E07).
 ### `one-stroke` 一筆書き
-Each slide starts where the last one ended, so one hand draws one long line and the other taps the stars. Not on Expert.
+**Linked slides**: each slide starts where the last one ended, so one hand draws one long line and the other taps the stars. Not on Expert. 87% of Master 12+, 66 to 69% of 13 to 14 and half of 14+ charts have a phrase of 3 or more, and nearly all of those have a [`chain`](#chain-連結スライド) too: the two are variations of one idea. A chain can open the phrase or close it: `{4}3b>1-4[4:3],,,4-8[4:1],8>3[4:1],3-7[4:1],7<4[4:1],4-8-5[2:1],,,,` (constructed). Good over a steady pulse on the beat, also in a quiet break. `stats` counts these phrases.
 - Official: `{4}8<4[4:1],4>8[4:1],8<4[4:1],4-8[4:1],8>4[4:1],4<8[4:1],8,2b,` (METEOR, Master 12, 170 BPM). Faster and pointed: `{4}7-2[8:1],2-5[8:1],5-8[8:1],8-4[8:1],4-1[8:1],1-6[8:1],6-3[8:1],3,` (アンビバレンス, Re:Master 13+, 187 BPM).
 - Vary: end 4 buttons away (50%), 3 (44%) or 2 (6%). Shapes `>` 29%, `<` 28%, `-` 15%, `V` 12%. One beat of travel in 90%, which makes the line continuous; half a beat gives a stop at each corner. 4 to 7 stars.
 - Breaks: two slides that go there and back forever. Change shape or offset at least once in four.

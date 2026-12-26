@@ -11,7 +11,7 @@ You write a maimai chart as text in `maidata.txt`. You cannot hear the song or p
 
 Write like charts from FESTiVAL and later. All profiles, habits, snippets and reference numbers describe those 359 charts, unless a page says "all versions". What that means in practice:
 
-- **Connected slides are standard.** Nearly every modern Master chart has some, and most Expert charts from level 11 up. See [`chain`](references/patterns.md#chain-連結スライド).
+- **Connected slides are standard, and there are two kinds.** One slide with corners, such as `1-5-8[4:3]` (chain, festival slide): nearly every modern Master chart and most Expert charts from level 11 up. See [`chain`](references/patterns.md#chain-連結スライド). And separate slides that each start where the last one ended, such as `8<4[4:1],4>8[4:1],8-5[4:1],` (linked slides): two thirds of Master 13 to 14 charts, usually next to chains. See [`one-stroke`](references/patterns.md#one-stroke-一筆書き). Use both in the same Master chart.
 - **BREAKs go on slide paths and holds too**, not only on taps and stars.
 - **Touch notes use the whole screen**, including the outer `A` and `D` sensors.
 - **Touch holds sit anywhere on the screen.** Since CiRCLE PLUS about 7 of 10 charts have some away from the center, usually one or two moments: a breath, a long note or tension before a drop. See [`touch-hold`](references/patterns.md#touch-hold).
@@ -70,6 +70,8 @@ If neither way works, show the user the error and ask before you install Python 
 ```
 python scripts/analyze_audio.py TRACK [--bpm B] [--shift K | --first S] [--json OUT]
 python scripts/analyze_audio.py TRACK --bpm B [--shift K] --onsets 57-60
+python scripts/analyze_audio.py TRACK --bpm B --melody 1-16
+python scripts/analyze_audio.py TRACK --bpm B --lead-in track-lead.mp3
 python scripts/analyze_audio.py TRACK --bpm B --check maidata.txt --diff N
 python scripts/analyze_audio.py TRACK --first S --bpm 150,17:225,29.3:150   # tempo map
 python scripts/analyze_audio.py TRACK --fit
@@ -114,6 +116,8 @@ The only thing you cannot do without is the song file. Run `analyze_audio.py` on
 Settle these things from the analyzer's output before going on:
 
 - **Tempo changes.** If the tool prints `tempo changes`, or the user says the song changes tempo, follow [gimmicks.md](references/gimmicks.md#2-finding-tempo-changes): correct the map until the `grid fit` table stays within about 10 ms, check the bars after each change, then use that `--first` and `--bpm` map in every later call and the same BPMs in the chart. If no change was printed, run once with `--fit`: values that jump or keep growing, or a row of `?` in a loud part, mean that the tool missed one.
+- **Start.** Players click on the first 4 beats of the chart, so the first measure must be silent. If the `start:` line says that clicks play over the music, write a copy of the track with `--lead-in track-lead.mp3`, keep the original under another name, and use the copy as `track.mp3` for everything that follows. The chart then starts with an empty measure, `first` stays the same, and even the first note of the song can be charted. Tell the user that you changed the file.
+- **Quiet passages.** Run `--melody A-B` on every section of loudness 0 to 4: the map hardly shows soft notes such as a piano trill ([how](references/music-mapping.md#5-choosing-which-onsets-become-notes)).
 - **BPM.** If the user gave one, use it. If `confidence` is `high`, the value can still be half or double the real tempo: compare it with the half/double candidate.
 - **Beat grid.** This decides whether the whole chart feels on time, so settle it before writing a note. `first` can be off by whole beats and by **half a beat**. Check that kicks sit on slots 1, 5, 9, 13, and that the first sound, section changes and stops fall on slot 1. Kicks on slots 3, 7, 11, 15 mean the grid is half a beat off: run again with `--shift 0.5` or `--shift -0.5`. With `low` downbeat confidence, print the runner-up grid too and compare both. Write one line in the plan saying why you chose this `first`. If you still cannot tell, ask the user.
 - **Form.** Mark intro, verse, build, chorus, break and ending. Use the `sections` and `repeats` lines and the loudness column. Write down which measures come back later.
@@ -161,9 +165,9 @@ When a phrase returns, keep its rhythm and its recognizable moment. Then mirror 
 1. `check --strict-lines --level`: no E codes. Fix each W code, or be able to say why it stays. W14 (too flat) never stays.
 2. `stats --level`, metrics: at least 16 of 23 `ok` (85% of modern official charts manage that). From Master 13 up look at `peak15`, `longest_run` and `run_share` first: the estimated level cannot see a flat chart. If `notes`, `nps`, `slide_share` or `distinct_tags` is out of range, you need a reason in the music. The "Estimated level" line should say `within 0.5`, but the estimate itself is only that precise, so a miss of a few hundredths is no reason to rewrite. The "Level drivers" line shows what to change.
 3. `stats --level`, habits: at least 9 of 13 `ok` (80% of modern official charts manage that). Three of them come from what players disliked in generated charts: `far_moves` and `instants_per_sec` must not be `high`, `touch_on_beat` must not be `low`. Then look at `rhythm_reuse`, `mirror_pairs` and `short_lines`. A high `rhythm_reuse` is fine if the song itself repeats that closely.
-4. `stats`, modern techniques: compare `chains`, the "Slide shapes" line and the "Touch holds" line with the official numbers. If your chart has none of a technique that most charts of the level use, look for a place where the music suits it.
+4. `stats`, modern techniques: compare `chains`, the "Linked slides" line, the "Slide shapes" line and the "Touch holds" line with the official numbers. If your chart has none of a technique that most charts of the level use, look for a place where the music suits it.
 5. Change the music plan to fix a number, for example by adding a slide section or repeating a cell. Do not scatter notes just to move it.
-6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them or it is the climax. Quiet sections marked `over` lose notes first. A line `music returns loud at` marked `under` must be fixed, and the climax you named must be the densest section.
+6. `analyze_audio.py --check`: compare with official charts, median 97% on Expert and 91% on Master. Below 85%, look for a wrong `&first` or BPM first, then at the listed hits without a sound. Higher than official is not better, and a good result does not prove the beat grid. Then read the density table: rewrite sections marked `over` or `under`, unless the music explains them or it is the climax. Quiet sections marked `over` lose notes first, unless `--melody` shows that the notes are played. A line `music returns loud at` marked `under` must be fixed, and the climax you named must be the densest section.
 7. Read these passages with `show` and `hands`, hand by hand: the densest 8 measures, the first chorus and its return, the biggest drop, and the ending. The tools count hands, but they do not know if a movement feels natural.
 8. Read the plan again next to the chart. If three sections in a row do the same thing, rewrite one. If a returning phrase cannot be recognized, restore its rhythm.
 

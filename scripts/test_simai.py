@@ -445,6 +445,17 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(pairs("8,1,8,1,5/6"), [])  # the other palm takes the pair
         self.assertEqual(pairs("8,1,8,1,2"), [])
 
+    def test_linked_slides_need_three_separate_slides_end_to_start(self):
+        def lengths(body):
+            return [len(phrase) for phrase in simai.linked_slides(parse(body + "E"))]
+
+        self.assertEqual(lengths("{4}8<4[4:1],4>8[4:1],8-5[4:1],5-1[4:1],,,"), [4])
+        self.assertEqual(lengths("{4}8<4[4:1],4>8[4:1],,,,"), [])  # only two
+        self.assertEqual(lengths("{4}8<4[4:1],5>1[4:1],2-5[4:1],,,"), [])  # not on the end button
+        self.assertEqual(lengths("{4}8-4-1-5[4:3],,,,,"), [])  # one slide with corners
+        self.assertEqual(lengths("{4}8-4-1[4:1],1-5[4:1],5-2[4:1],,,"), [3])  # it can start the phrase
+        self.assertEqual(lengths("{4}8-4[4:1],,,,4-1[4:1],,,,1-5[4:1],,,"), [])  # two beats too late
+
     def test_flat_chart_warning_needs_two_low_metrics(self):
         bands = dict(p5=0, p10=0, p50=0, p90=1e9, p95=1e9)
         metrics = {name: bands for name in simai.METRIC_NAMES}
@@ -833,6 +844,48 @@ class TempoChangeTests(unittest.TestCase):
         self.assertEqual(analyze_audio.loud_returns(per_bar, loudness, times, 5)[0]["status"], "ok")
         self.assertEqual(analyze_audio.loud_returns(per_bar, np.full(24, 8.0), times, 5), [])
         self.assertEqual(analyze_audio.loud_returns(np.zeros(24), loudness, times, 5), [])
+
+        # Exactly eight measures after the stop are enough, seven are not.
+        for bars, found in ((12, 1), (11, 0)):
+            ending = np.array([8.0] * 3 + [0.0] + [8.0] * (bars - 4))
+            self.assertEqual(len(analyze_audio.loud_returns(np.full(bars, 4), ending, times[:bars + 1], 5)), found)
+
+    def test_melody_reads_a_soft_trill_under_a_held_note(self):
+        rate = 24000
+        time = np.arange(3 * rate) / rate
+        audio = 0.4 * np.sin(2 * np.pi * 349.2 * time)
+        for i in range(16):  # D#5 and F5 in turn, 65 ms each, from 1 s
+            at = time - 1 - i * 0.065
+            audio += np.where(at >= 0, 0.2 * np.exp(-at / 0.05), 0) * np.sin(
+                2 * np.pi * (622.3 if i % 2 == 0 else 698.5) * time)
+        notes = analyze_audio.melody_notes(audio.astype(np.float32), rate, 0.9, 2.1)
+        self.assertEqual([n.pitch for n in notes], [75, 77] * 8)
+        for i, note in enumerate(notes):
+            self.assertLess(abs(note.sec - 1 - i * 0.065), 0.02)
+
+    def test_start_line_counts_clicks_over_the_music(self):
+        power = np.r_[np.zeros(100), np.ones(900)]
+        features = analyze_audio.AudioFeatures(np.zeros((1000, 3)), power, 0.01, 10, np.zeros((1, 12)), 1, {})
+        for first, expected in ((1.0, "4 of the 4"), (0.5, "3 of the 4"), (0.0, "clicks ok"), (-1.0, "clicks ok")):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                analyze_audio.print_start(features, first, 0.5, "m001")
+            self.assertIn(expected, out.getvalue())
+
+    def test_lead_in_delays_every_sound_and_never_overwrites(self):
+        import soundfile
+        rate = 48000
+        audio = np.zeros((rate, 2), dtype=np.float32)
+        audio[4800:] = 0.5 * np.sin(np.arange(rate - 4800) * 0.2)[:, None]
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix in (".wav", ".mp3"):
+                source, out = Path(tmp) / f"a{suffix}", Path(tmp) / f"b{suffix}"
+                soundfile.write(source, audio, rate)
+                analyze_audio.add_silence(source, out, 1.5)
+                starts = [np.argmax(np.abs(soundfile.read(path)[0][:, 0]) > 0.1) / rate for path in (source, out)]
+                self.assertAlmostEqual(starts[1] - starts[0], 1.5, delta=0.001)
+                with self.assertRaises(FileExistsError):
+                    analyze_audio.add_silence(source, out, 1.5)
 
     def test_grid_fit_tells_a_wrong_bpm_from_a_wrong_start(self):
         beats = np.arange(0, 128, 0.5)

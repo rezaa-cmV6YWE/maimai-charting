@@ -4,7 +4,7 @@ An agent skill that teaches AI agents to write maimai DX charts in [simai notati
 
 The agent can't hear the song or play the chart, so the skill gives it:
 
-- **An audio analyzer** that finds the BPM, the beat grid, the sections and the sounds in each measure.
+- **An audio analyzer** that finds the BPM, the beat grid, the sections, the sounds in each measure and the melody of quiet passages.
 - **A chart checker** that finds unreadable or unplayable notes, hands that move too far, touches off the beat, density that doesn't fit the level, and climaxes that are too easy.
 - **Reference pages** on syntax, playability, patterns, difficulty, mapping music to notes, building a climax, tempo changes and gimmicks, and the styles of official designers.
 
@@ -76,6 +76,7 @@ This also rebuilds `data/profiles.json`, the statistics behind the checks. Keep 
 
 - **Play the chart before you trust it.** The checks compare it with official charts, but they can't tell whether it is fun.
 - **Listen to the first measures.** On 62 official songs the analyzer found the exact BPM on 57 and the right downbeat on 51. It says so when its confidence is low.
+- **Your track may get a measure of silence in front.** Players click on the first 4 beats of a chart. If the music starts right away, the agent makes a copy of the track that starts later and tells you.
 - **Tell the agent if the song changes tempo.** The analyzer finds most clear tempo changes, but it often misses parts under 10 seconds and gradual changes.
 - The analyzer expects four beats per measure.
 

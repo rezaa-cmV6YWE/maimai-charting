@@ -489,6 +489,7 @@ def analyze_file(args):
             "placement": placement_tally(chart),
             "ad_touch": any(n.kind == "touch" and n.pos[0] in "AD" for n in chart.notes),
             "touch_holds": touch_hold_tally(hits),
+            "linked_slides": len(simai.linked_slides(chart)),
             "candidates": gather_candidates(chart, patterns, meta),
         })
     return results
@@ -588,6 +589,18 @@ def era_bias(rows, errors):
     }
 
 
+def linked_slide_shares(rows):
+    counts = {g: defaultdict(list) for g in ("expert", "master")}
+    for row in rows:
+        meta = row["meta"]
+        if meta["group"] in counts:
+            counts[meta["group"]][meta["level"]].append(row["linked_slides"] > 0)
+    return {group: {level: {"n": len(found), "share": sig(sum(found) / len(found), 3)}
+                    for level, found in sorted(levels.items(), key=lambda item: simai.level_number(item[0]))
+                    if len(found) >= MIN_CHARTS}
+            for group, levels in counts.items()}
+
+
 def touch_hold_profiles(recent):
     profile = {"since": "CiRCLE PLUS"}
     for group in ("expert", "master"):
@@ -682,6 +695,7 @@ def era_block(rows, errors, touch_holds):
     placement = {g: placement_of([r for r in rows if r["meta"]["group"] == g]) for g in GROUPS}
     return {"n": len(rows), "groups": groups, "remaster": remaster, "placement": placement,
             "habits": habits, "bias": era_bias(rows, errors), "touch_holds": touch_holds,
+            "linked_slides": linked_slide_shares(rows),
             "reach": reach, "touch_timing": touch}
 
 

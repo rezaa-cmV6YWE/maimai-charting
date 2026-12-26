@@ -42,7 +42,7 @@ E
 | `&inote_N` | The chart itself. It runs until the next line that starts with `&` |
 
 - `N` is the difficulty: 4 = Expert, 5 = Master, 6 = Re:Master. [W510]
-- Save as UTF-8 without BOM. Never start a chart line with `&`. Start with empty steps so that the first note comes at least 1 second into the audio (`check` code W06).
+- Save as UTF-8 without BOM. Never start a chart line with `&`. Leave the first measure empty: Majdata clicks on the first 4 beats of the chart, counted from `&first`, and nothing can turn that off. The music should start after them too (95% of official songs with audio leave at least 2 beats, half leave 4). The first note comes at least 1 second into the audio (`check` code W06).
 - Write one measure per line and begin each line with its `{div}`. Then `check --strict-lines` finds every wrong comma count (W11). With `--level`, `check` and `stats` compare with these recent charts; `--era all` compares with charts of all versions.
 
 ## 2. Timing
@@ -199,7 +199,7 @@ Other forms [W1003]. 99.9% of official slides use plain `[d:n]`, so use these on
 
 **Same star, several paths.** Join with `*` and do not repeat the start button. Each path has its own length. Help me, ERINNNNNN!!, Master 13: `2<3[2:1]*-6[4:1]`. Two separate stars are joined with `/` instead: `1-5[8:1]/8-4[8:1]`.
 
-**Chain.** One slide made of several shapes, in 65% of Expert and 92% of Master charts. Each segment starts where the last one ended, so write only shape and end. `w` cannot be part of a chain. Never mix the two ways to give the duration:
+**Chain** (connected or festival slide). One slide made of several shapes, in 65% of Expert and 92% of Master charts. Each segment starts where the last one ended, so write only shape and end. `w` cannot be part of a chain. Never mix the two ways to give the duration:
 - One at the end for the whole path, at constant speed. 少女A, Master 13: `3^4-2-5[4:1]`
 - One for every segment. つるぺったん, Expert 10: `2<7[4:1]-4[4:1]`
 
